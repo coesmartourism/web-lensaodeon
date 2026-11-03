@@ -366,14 +366,63 @@ export default function Tour360DetailPage({
       }
     }
 
+    const triggerResize = () => {
+      if (viewerRef.current && typeof viewerRef.current.resize === "function") {
+        try {
+          viewerRef.current.resize();
+        } catch (e) {
+          // ignore
+        }
+      }
+      window.dispatchEvent(new Event("resize"));
+    };
+
     const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
+      const isFs = !!(
+        document.fullscreenElement ||
+        (document as any).webkitFullscreenElement ||
+        (document as any).mozFullScreenElement ||
+        (document as any).msFullscreenElement
+      );
+      setIsFullscreen(isFs);
+
+      triggerResize();
+      requestAnimationFrame(triggerResize);
+      setTimeout(triggerResize, 50);
+      setTimeout(triggerResize, 150);
+      setTimeout(triggerResize, 300);
+      setTimeout(triggerResize, 500);
     };
 
     document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+    document.addEventListener("mozfullscreenchange", handleFullscreenChange);
+    document.addEventListener("MSFullscreenChange", handleFullscreenChange);
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && containerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        triggerResize();
+      });
+      resizeObserver.observe(containerRef.current);
+    }
 
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", handleFullscreenChange);
+      document.removeEventListener("mozfullscreenchange", handleFullscreenChange);
+      document.removeEventListener("MSFullscreenChange", handleFullscreenChange);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+      if (viewerRef.current && typeof viewerRef.current.destroy === "function") {
+        try {
+          viewerRef.current.destroy();
+        } catch (e) {
+          // ignore
+        }
+        viewerRef.current = null;
+      }
     };
   }, [data]);
 
@@ -432,13 +481,33 @@ export default function Tour360DetailPage({
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
 
-    if (!document.fullscreenElement) {
-      if (containerRef.current.requestFullscreen) {
-        containerRef.current.requestFullscreen();
+    const doc = document as any;
+    const elem = containerRef.current as any;
+
+    if (
+      !document.fullscreenElement &&
+      !doc.webkitFullscreenElement &&
+      !doc.mozFullScreenElement &&
+      !doc.msFullscreenElement
+    ) {
+      if (elem.requestFullscreen) {
+        elem.requestFullscreen();
+      } else if (elem.webkitRequestFullscreen) {
+        elem.webkitRequestFullscreen();
+      } else if (elem.mozRequestFullScreen) {
+        elem.mozRequestFullScreen();
+      } else if (elem.msRequestFullscreen) {
+        elem.msRequestFullscreen();
       }
     } else {
       if (document.exitFullscreen) {
         document.exitFullscreen();
+      } else if (doc.webkitExitFullscreen) {
+        doc.webkitExitFullscreen();
+      } else if (doc.mozCancelFullScreen) {
+        doc.mozCancelFullScreen();
+      } else if (doc.msExitFullscreen) {
+        doc.msExitFullscreen();
       }
     }
   };
@@ -490,7 +559,7 @@ export default function Tour360DetailPage({
             {/* BOX DISPLAY 360 CONTAINER */}
             <div
               ref={containerRef}
-              className={`relative w-full rounded-3xl overflow-hidden border border-stone-300 dark:border-stone-800 shadow-xl bg-black transition-all ${isFullscreen ? "h-screen w-screen rounded-none" : "h-[420px] sm:h-[540px]"
+              className={`relative w-full rounded-3xl overflow-hidden border border-stone-300 dark:border-stone-800 shadow-xl bg-black ${isFullscreen ? "h-screen w-screen rounded-none" : "h-[420px] sm:h-[540px]"
                 }`}
             >
               {/* ELEMENT DIV TEMPAT PANNELLUM BISA DIMOUNT */}
@@ -608,9 +677,12 @@ export default function Tour360DetailPage({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl mx-auto">
 
             {/* CARD 1: LIHAT MODEL 3D */}
-            <div className="bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm space-y-4 p-5 hover:shadow-md transition-all duration-300 flex flex-col justify-between h-full">
+            <Link
+              href={`/atraksi/${id}/3d`}
+              className="group block bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm hover:shadow-lg hover:border-amber-400/80 dark:hover:border-amber-600/60 transition-all duration-300 space-y-4 p-5 flex flex-col justify-between h-full cursor-pointer"
+            >
               <div className="space-y-4">
-                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800 group">
+                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800">
                   <Image
                     src={data.model3dImage}
                     alt={data.title}
@@ -629,7 +701,7 @@ export default function Tour360DetailPage({
                 </div>
 
                 <div className="space-y-1.5 px-1">
-                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide">
+                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
                     {lang === "ID" ? "LIHAT MODEL 3D" : "VIEW 3D MODEL"}
                   </h3>
                   <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
@@ -641,20 +713,22 @@ export default function Tour360DetailPage({
               </div>
 
               <div className="pt-2">
-                <Link
-                  href={`/atraksi/${id}/3d`}
-                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-[#580A14] hover:text-white dark:hover:bg-amber-600 dark:hover:text-stone-950 hover:border-[#580A14] dark:hover:border-amber-600 active:bg-[#580A14] active:text-white text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
+                <div
+                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 group-hover:bg-[#580A14] group-hover:text-white dark:group-hover:bg-amber-600 dark:group-hover:text-stone-950 group-hover:border-[#580A14] dark:group-hover:border-amber-600 text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
                 >
                   <span>{lang === "ID" ? "Lihat Detail 3D" : "View 3D Details"}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </div>
               </div>
-            </div>
+            </Link>
 
             {/* CARD 2: ATRAKSI BUDAYA */}
-            <div className="bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm space-y-4 p-5 hover:shadow-md transition-all duration-300 flex flex-col justify-between h-full">
+            <Link
+              href="/atraksi"
+              className="group block bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm hover:shadow-lg hover:border-amber-400/80 dark:hover:border-amber-600/60 transition-all duration-300 space-y-4 p-5 flex flex-col justify-between h-full cursor-pointer"
+            >
               <div className="space-y-4">
-                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800 group">
+                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800">
                   <Image
                     src="/bckodeon.png"
                     alt="Atraksi Budaya Odeon"
@@ -673,7 +747,7 @@ export default function Tour360DetailPage({
                 </div>
 
                 <div className="space-y-1.5 px-1">
-                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide">
+                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
                     {lang === "ID" ? "ATRAKSI BUDAYA" : "CULTURAL ATTRACTIONS"}
                   </h3>
                   <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
@@ -685,15 +759,14 @@ export default function Tour360DetailPage({
               </div>
 
               <div className="pt-2">
-                <Link
-                  href="/atraksi"
-                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-[#580A14] hover:text-white dark:hover:bg-amber-600 dark:hover:text-stone-950 hover:border-[#580A14] dark:hover:border-amber-600 active:bg-[#580A14] active:text-white text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
+                <div
+                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 group-hover:bg-[#580A14] group-hover:text-white dark:group-hover:bg-amber-600 dark:group-hover:text-stone-950 group-hover:border-[#580A14] dark:group-hover:border-amber-600 text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
                 >
                   <span>{lang === "ID" ? "Lihat Semua Atraksi" : "View All Attractions"}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </div>
               </div>
-            </div>
+            </Link>
 
           </div>
         </FadeIn>

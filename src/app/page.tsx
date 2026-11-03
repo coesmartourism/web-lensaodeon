@@ -45,7 +45,7 @@ const content = {
   EN: {
     badge: "Interactive Digital Tourism Portal",
     heroTitle1: "Welcome To",
-    heroTitle2: "Odeon Kampoeng Naga Len's",
+    heroTitle2: "Lensa Odeon Kampoeng Naga",
     heroDesc:
       "Explore the cultural heritage and various destinations of Odeon Kampoeng Naga through 360 virtual tours and interactive 3D models.",
     ctaButton: "Explore Tourist Attractions",
@@ -167,7 +167,10 @@ export default function HomePage() {
                   {t.exploreLabel}
                 </span>
 
-                <div className="bg-white dark:bg-stone-900 rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-800 shadow-sm flex flex-col justify-between h-full group hover:shadow-md transition-shadow">
+                <Link
+                  href="/atraksi"
+                  className="group block bg-white dark:bg-stone-900 rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-800 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between h-full cursor-pointer"
+                >
                   <div>
                     <div className="relative w-full h-48 sm:h-52 overflow-hidden bg-stone-100">
                       <Image
@@ -188,7 +191,7 @@ export default function HomePage() {
                     </div>
 
                     <div className="p-5 space-y-2">
-                      <h3 className="font-serif font-bold text-lg text-stone-900 dark:text-stone-100 tracking-wide uppercase">
+                      <h3 className="font-serif font-bold text-lg text-stone-900 dark:text-stone-100 tracking-wide uppercase group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
                         {t.cardTitle}
                       </h3>
                       <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">{t.cardDesc}</p>
@@ -196,15 +199,12 @@ export default function HomePage() {
                   </div>
 
                   <div className="p-5 pt-0">
-                    <Link
-                      href="/atraksi"
-                      className="w-full inline-flex items-center justify-center gap-2 text-xs font-semibold text-stone-700 dark:text-stone-200 bg-stone-50 dark:bg-stone-800 hover:bg-[#580A14] dark:hover:bg-amber-600 hover:text-white dark:hover:text-stone-950 border border-stone-200 dark:border-stone-700 py-2.5 px-4 rounded-xl transition-colors duration-200 text-center"
-                    >
+                    <div className="w-full inline-flex items-center justify-center gap-2 text-xs font-semibold text-stone-700 dark:text-stone-200 bg-stone-50 dark:bg-stone-800 group-hover:bg-[#580A14] dark:group-hover:bg-amber-600 group-hover:text-white dark:group-hover:text-stone-950 border border-stone-200 dark:border-stone-700 py-2.5 px-4 rounded-xl transition-all duration-200 text-center">
                       <span>{t.cardButton}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                    </div>
                   </div>
-                </div>
+                </Link>
               </div>
             </FadeIn>
           </div>

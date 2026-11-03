@@ -185,7 +185,10 @@ export default function AtraksiPage() {
         <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {attractionsData.map((item, idx) => (
             <FadeIn key={item.id} direction="up" delay={0.15 * (idx + 1)}>
-              <div className="bg-white dark:bg-stone-900 rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-800 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between h-full group">
+              <Link
+                href={`/atraksi/${item.id}`}
+                className="group block bg-white dark:bg-stone-900 rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-800 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between h-full cursor-pointer"
+              >
                 <div>
                   {/* GAMBAR CARD & BADGE KATEGORI */}
                   <div className="relative w-full h-52 bg-stone-100 overflow-hidden">
@@ -205,7 +208,7 @@ export default function AtraksiPage() {
                   <div className="p-6 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h2 className="font-serif font-bold text-xl text-stone-900 dark:text-stone-100 leading-snug">
+                        <h2 className="font-serif font-bold text-xl text-stone-900 dark:text-stone-100 leading-snug group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
                           {item.title}
                         </h2>
                         <p className="text-xs font-medium text-[#580A14] dark:text-amber-500 mt-0.5">
@@ -226,17 +229,14 @@ export default function AtraksiPage() {
                   </div>
                 </div>
 
-                {/* BUTTON LINK KE PAGE DETAIL */}
+                {/* BUTTON STYLING KE PAGE DETAIL */}
                 <div className="p-6 pt-0 flex justify-end">
-                  <Link
-                    href={`/atraksi/${item.id}`}
-                    className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 dark:text-stone-200 bg-stone-50 dark:bg-stone-800 hover:bg-[#580A14] dark:hover:bg-amber-600 hover:text-white dark:hover:text-stone-950 border border-stone-200 dark:border-stone-700 py-2.5 px-4 rounded-xl transition-all duration-200"
-                  >
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 dark:text-stone-200 bg-stone-50 dark:bg-stone-800 group-hover:bg-[#580A14] dark:group-hover:bg-amber-600 group-hover:text-white dark:group-hover:text-stone-950 border border-stone-200 dark:border-stone-700 py-2.5 px-4 rounded-xl transition-all duration-200">
                     <span>{t.moreInfo}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  </div>
                 </div>
-              </div>
+              </Link>
             </FadeIn>
           ))}
         </section>

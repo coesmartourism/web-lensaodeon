@@ -469,9 +469,12 @@ export default function Model3DDetailPage({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl mx-auto">
             
             {/* CARD 1: TUR VIRTUAL 360° */}
-            <div className="bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm space-y-4 p-5 hover:shadow-md transition-all duration-300 flex flex-col justify-between h-full">
+            <Link
+              href={`/atraksi/${id}/360`}
+              className="group block bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm hover:shadow-lg hover:border-amber-400/80 dark:hover:border-amber-600/60 transition-all duration-300 space-y-4 p-5 flex flex-col justify-between h-full cursor-pointer"
+            >
               <div className="space-y-4">
-                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800 group">
+                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800">
                   <Image
                     src={data.tour360Image}
                     alt={data.tour360Title[lang]}
@@ -490,7 +493,7 @@ export default function Model3DDetailPage({
                 </div>
 
                 <div className="space-y-1.5 px-1">
-                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide">
+                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
                     {data.tour360Title[lang]}
                   </h3>
                   <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
@@ -500,20 +503,22 @@ export default function Model3DDetailPage({
               </div>
 
               <div className="pt-2">
-                <Link
-                  href={`/atraksi/${id}/360`}
-                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-[#580A14] hover:text-white dark:hover:bg-amber-600 dark:hover:text-stone-950 hover:border-[#580A14] dark:hover:border-amber-600 active:bg-[#580A14] active:text-white text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
+                <div
+                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 group-hover:bg-[#580A14] group-hover:text-white dark:group-hover:bg-amber-600 dark:group-hover:text-stone-950 group-hover:border-[#580A14] dark:group-hover:border-amber-600 text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
                 >
                   <span>{lang === "ID" ? "Mulai Tur Sekarang" : "Start Tour Now"}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </div>
               </div>
-            </div>
+            </Link>
 
             {/* CARD 2: ATRAKSI BUDAYA */}
-            <div className="bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm space-y-4 p-5 hover:shadow-md transition-all duration-300 flex flex-col justify-between h-full">
+            <Link
+              href="/atraksi"
+              className="group block bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm hover:shadow-lg hover:border-amber-400/80 dark:hover:border-amber-600/60 transition-all duration-300 space-y-4 p-5 flex flex-col justify-between h-full cursor-pointer"
+            >
               <div className="space-y-4">
-                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800 group">
+                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800">
                   <Image
                     src="/bckodeon.png"
                     alt="Atraksi Budaya Odeon"
@@ -532,7 +537,7 @@ export default function Model3DDetailPage({
                 </div>
 
                 <div className="space-y-1.5 px-1">
-                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide">
+                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
                     {lang === "ID" ? "ATRAKSI BUDAYA" : "CULTURAL ATTRACTIONS"}
                   </h3>
                   <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
@@ -544,15 +549,14 @@ export default function Model3DDetailPage({
               </div>
 
               <div className="pt-2">
-                <Link
-                  href="/atraksi"
-                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-[#580A14] hover:text-white dark:hover:bg-amber-600 dark:hover:text-stone-950 hover:border-[#580A14] dark:hover:border-amber-600 active:bg-[#580A14] active:text-white text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
+                <div
+                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 group-hover:bg-[#580A14] group-hover:text-white dark:group-hover:bg-amber-600 dark:group-hover:text-stone-950 group-hover:border-[#580A14] dark:group-hover:border-amber-600 text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
                 >
                   <span>{lang === "ID" ? "Lihat Semua Atraksi" : "View All Attractions"}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </div>
               </div>
-            </div>
+            </Link>
 
           </div>
         </FadeIn>

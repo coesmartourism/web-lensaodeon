@@ -589,12 +589,12 @@ export default function AtraksiDetailPage({
         </FadeIn>
 
         {/* SECTION SEJARAH & AKSES DIGITAL (SPLIT GRID) */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
           
           {/* SEJARAH & FAKTA UNIK (LEFT - 2 COLS) */}
           <div className="lg:col-span-2">
-            <FadeIn direction="up" delay={0.35} className="h-full">
-              <div className="bg-white dark:bg-stone-900 p-6 sm:p-8 rounded-2xl border border-stone-200/80 dark:border-stone-800 shadow-sm space-y-6 flex flex-col justify-between h-full">
+            <FadeIn direction="up" delay={0.35}>
+              <div className="bg-white dark:bg-stone-900 p-6 sm:p-8 rounded-2xl border border-stone-200/80 dark:border-stone-800 shadow-sm space-y-6">
                 <div className="space-y-4">
                   <span className="text-xs uppercase tracking-wider text-[#580A14] dark:text-amber-500 font-bold block">
                     {t.heritageLabel}
@@ -646,15 +646,18 @@ export default function AtraksiDetailPage({
 
           {/* AKSES DIGITAL (RIGHT - 1 COL) */}
           <div className="space-y-6">
-            <FadeIn direction="up" delay={0.4} className="h-full">
-              <div className="space-y-5 flex flex-col justify-between h-full">
+            <FadeIn direction="up" delay={0.4}>
+              <div className="space-y-5">
                 <span className="text-xs font-bold uppercase tracking-wider text-stone-500 px-1 block">
                   {t.digitalAccess}
                 </span>
 
                 {/* CARD 1: TUR VIRTUAL 360° */}
-                <div className="bg-[#FFFDF9] dark:bg-stone-900 rounded-3xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm space-y-4 p-4 hover:shadow-md transition-all duration-300">
-                  <div className="relative w-full h-44 rounded-2xl overflow-hidden bg-stone-100 dark:bg-stone-800 group">
+                <Link
+                  href={`/atraksi/${id}/360`}
+                  className="group block bg-[#FFFDF9] dark:bg-stone-900 rounded-3xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm hover:shadow-lg hover:border-amber-400/80 dark:hover:border-amber-600/60 transition-all duration-300 space-y-4 p-4 cursor-pointer"
+                >
+                  <div className="relative w-full h-44 rounded-2xl overflow-hidden bg-stone-100 dark:bg-stone-800">
                     <Image
                       src={data.tour360Image}
                       alt={t.tour360Title}
@@ -673,7 +676,7 @@ export default function AtraksiDetailPage({
                   </div>
 
                   <div className="space-y-1.5 px-1">
-                    <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide">
+                    <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
                       {t.tour360Title}
                     </h3>
                     <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
@@ -682,19 +685,21 @@ export default function AtraksiDetailPage({
                   </div>
 
                   <div className="pt-1">
-                    <Link
-                      href={`/atraksi/${id}/360`}
-                      className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-[#580A14] hover:text-white dark:hover:bg-amber-600 dark:hover:text-stone-950 hover:border-[#580A14] dark:hover:border-amber-600 active:bg-[#580A14] active:text-white text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
+                    <div
+                      className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 group-hover:bg-[#580A14] group-hover:text-white dark:group-hover:bg-amber-600 dark:group-hover:text-stone-950 group-hover:border-[#580A14] dark:group-hover:border-amber-600 text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
                     >
                       <span>{t.startTour}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </Link>
+                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                    </div>
                   </div>
-                </div>
+                </Link>
 
                 {/* CARD 2: LIHAT MODEL 3D */}
-                <div className="bg-[#FFFDF9] dark:bg-stone-900 rounded-3xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm space-y-4 p-4 hover:shadow-md transition-all duration-300">
-                  <div className="relative w-full h-44 rounded-2xl overflow-hidden bg-stone-100 dark:bg-stone-800 group">
+                <Link
+                  href={`/atraksi/${id}/3d`}
+                  className="group block bg-[#FFFDF9] dark:bg-stone-900 rounded-3xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm hover:shadow-lg hover:border-amber-400/80 dark:hover:border-amber-600/60 transition-all duration-300 space-y-4 p-4 cursor-pointer"
+                >
+                  <div className="relative w-full h-44 rounded-2xl overflow-hidden bg-stone-100 dark:bg-stone-800">
                     <Image
                       src={data.model3dImage}
                       alt={t.model3dTitle}
@@ -713,7 +718,7 @@ export default function AtraksiDetailPage({
                   </div>
 
                   <div className="space-y-1.5 px-1">
-                    <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide">
+                    <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
                       {t.model3dTitle}
                     </h3>
                     <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
@@ -722,15 +727,14 @@ export default function AtraksiDetailPage({
                   </div>
 
                   <div className="pt-1">
-                    <Link
-                      href={`/atraksi/${id}/3d`}
-                      className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-[#580A14] hover:text-white dark:hover:bg-amber-600 dark:hover:text-stone-950 hover:border-[#580A14] dark:hover:border-amber-600 active:bg-[#580A14] active:text-white text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
+                    <div
+                      className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 group-hover:bg-[#580A14] group-hover:text-white dark:group-hover:bg-amber-600 dark:group-hover:text-stone-950 group-hover:border-[#580A14] dark:group-hover:border-amber-600 text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
                     >
                       <span>{t.view3d}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </Link>
+                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                    </div>
                   </div>
-                </div>
+                </Link>
 
               </div>
             </FadeIn>
