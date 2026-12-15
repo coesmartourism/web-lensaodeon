@@ -2,6 +2,11 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+  --font-serif: var(--font-serif), Georgia, serif;
+  --font-sans: var(--font-sans), system-ui, -apple-system, sans-serif;
+}
+
 @theme {
   --animate-float: float 4s ease-in-out infinite;
   
@@ -20,4 +25,4 @@
     margin: 0;
     padding: 0;
   }
-}
+}

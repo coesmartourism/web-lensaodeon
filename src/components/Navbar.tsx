@@ -12,14 +12,12 @@ export default function Navbar() {
   const pathname = usePathname();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-  
+
   const { language, toggleLanguage } = useLanguage();
   const { theme, toggleTheme } = useTheme();
 
-  // Cek apakah user berada di homepage
   const isHomePage = pathname === "/";
 
-  // Efek Deteksi Scroll
   useEffect(() => {
     const handleScroll = () => {
       if (window.scrollY > 20) {
@@ -33,16 +31,15 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Penentuan styling background: Putih/Gelap jika di sub-page atau saat di-scroll
   const showSolidBg = !isHomePage || isScrolled;
 
   const navbarBg = showSolidBg
-    ? "bg-white/95 dark:bg-[#1C1917]/95 backdrop-blur-md text-stone-800 dark:text-stone-100 shadow-md border-b border-stone-200/80 dark:border-stone-800/80"
-    : "bg-transparent text-amber-50 border-b border-transparent";
+    ? "bg-white/95 dark:bg-[#1C1917]/95 backdrop-blur-md text-stone-800 dark:text-stone-100 shadow-md border-b border-stone-200/80 dark:border-white/25"
+    : "bg-transparent text-white border-b border-transparent";
 
-  const logoTitleColor = showSolidBg ? "text-[#580A14] dark:text-amber-500" : "text-amber-100 drop-shadow";
-  const logoSubColor = showSolidBg ? "text-amber-900/80 dark:text-amber-200/80" : "text-amber-300/90 drop-shadow";
-  const navTextColor = showSolidBg ? "text-stone-700 dark:text-stone-300" : "text-amber-100/90";
+  const logoTitleColor = showSolidBg ? "text-[#78121F] dark:text-[#E5B869]" : "text-white drop-shadow";
+  const logoSubColor = showSolidBg ? "text-amber-900/80 dark:text-amber-200/80" : "text-[#E5B869] drop-shadow";
+  const navTextColor = showSolidBg ? "text-stone-700 dark:text-stone-300" : "text-white/90";
 
   return (
     <header className={`fixed top-0 left-0 right-0 w-full z-50 transition-all duration-500 ease-in-out ${navbarBg}`}>
@@ -71,64 +68,60 @@ export default function Navbar() {
           </div>
         </Link>
 
-        {/* Navigation Links Desktop + Highlight Active */}
+        {/* Navigation Links Desktop */}
         <nav className={`hidden md:flex items-center gap-8 font-medium text-sm transition-colors duration-500 ease-in-out ${navTextColor}`}>
-          
-          {/* Link Beranda */}
           <Link
             href="/"
             className={`relative py-1 transition-colors duration-300 ${
               pathname === "/"
                 ? showSolidBg
-                  ? "text-[#580A14] dark:text-amber-500 font-bold"
-                  : "text-amber-100 font-bold drop-shadow"
+                  ? "text-[#78121F] dark:text-[#E5B869] font-bold"
+                  : "text-[#E5B869] font-bold drop-shadow"
                 : showSolidBg
-                ? "hover:text-[#580A14] dark:hover:text-amber-400"
-                : "hover:text-amber-300 drop-shadow"
+                ? "hover:text-[#78121F] dark:hover:text-[#E5B869]"
+                : "hover:text-[#E5B869] drop-shadow"
             }`}
           >
             {language === "ID" ? "Beranda" : "Home"}
             {pathname === "/" && (
               <span
                 className={`absolute bottom-0 left-0 right-0 h-0.5 rounded-full ${
-                  showSolidBg ? "bg-[#580A14] dark:bg-amber-500" : "bg-amber-300"
+                  showSolidBg ? "bg-[#78121F] dark:bg-[#E5B869]" : "bg-[#E5B869]"
                 }`}
               />
             )}
           </Link>
 
-          {/* Link Atraksi */}
           <Link
             href="/atraksi"
             className={`relative py-1 transition-colors duration-300 ${
               pathname.startsWith("/atraksi")
                 ? showSolidBg
-                  ? "text-[#580A14] dark:text-amber-500 font-bold"
-                  : "text-amber-100 font-bold drop-shadow"
+                  ? "text-[#78121F] dark:text-[#E5B869] font-bold"
+                  : "text-[#E5B869] font-bold drop-shadow"
                 : showSolidBg
-                ? "hover:text-[#580A14] dark:hover:text-amber-400"
-                : "hover:text-amber-300 drop-shadow"
+                ? "hover:text-[#78121F] dark:hover:text-[#E5B869]"
+                : "hover:text-[#E5B869] drop-shadow"
             }`}
           >
             {language === "ID" ? "Atraksi" : "Attractions"}
             {pathname.startsWith("/atraksi") && (
               <span
                 className={`absolute bottom-0 left-0 right-0 h-0.5 rounded-full ${
-                  showSolidBg ? "bg-[#580A14] dark:bg-amber-500" : "bg-amber-300"
+                  showSolidBg ? "bg-[#78121F] dark:bg-[#E5B869]" : "bg-[#E5B869]"
                 }`}
               />
             )}
           </Link>
 
-          {/* Link Web Utama Odeon */}
           <Link
             href="https://www.odeonsukabumi.com/"
             target="_blank"
             rel="noopener noreferrer"
             className={`relative py-1 transition-colors duration-300 ${
               showSolidBg
-                ? "hover:text-[#580A14] dark:hover:text-amber-400"
-                : "hover:text-amber-300 drop-shadow"
+                ? "hover:text-[#78121F] dark:hover:text-[#E5B869]"
+                : "hover:text-[#E5B869] drop-shadow"
             }`}
           >
             {language === "ID" ? "Web Utama Odeon" : "Odeon Main Web"}
@@ -137,13 +130,12 @@ export default function Navbar() {
 
         {/* Action Buttons Desktop */}
         <div className="hidden md:flex items-center gap-3">
-          {/* Switcher Bahasa */}
           <button
             onClick={toggleLanguage}
             className={`flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-full border transition-all duration-500 ease-in-out ${
               showSolidBg
-                ? "border-stone-300 dark:border-stone-700 bg-stone-100/80 dark:bg-stone-800/80 text-[#580A14] dark:text-amber-500 hover:bg-stone-200 dark:hover:bg-stone-700"
-                : "border-amber-500/30 bg-black/20 backdrop-blur-sm text-amber-200 hover:bg-black/40"
+                ? "border-stone-300 dark:border-white/30 bg-stone-100/80 dark:bg-stone-800/80 text-[#78121F] dark:text-[#E5B869] hover:bg-stone-200 dark:hover:bg-stone-700"
+                : "border-white/30 bg-black/25 backdrop-blur-sm text-white hover:bg-black/45"
             }`}
             aria-label="Toggle Language"
           >
@@ -151,13 +143,12 @@ export default function Navbar() {
             <span>{language}</span>
           </button>
 
-          {/* Switcher Tema */}
           <button
             onClick={toggleTheme}
             className={`flex items-center justify-center w-8 h-8 rounded-full border transition-all duration-500 ease-in-out ${
               showSolidBg
-                ? "border-stone-300 dark:border-stone-700 bg-stone-100/80 dark:bg-stone-800/80 text-[#580A14] dark:text-amber-500 hover:bg-stone-200 dark:hover:bg-stone-700"
-                : "border-amber-500/30 bg-black/20 backdrop-blur-sm text-amber-200 hover:bg-black/40"
+                ? "border-stone-300 dark:border-white/30 bg-stone-100/80 dark:bg-stone-800/80 text-[#78121F] dark:text-[#E5B869] hover:bg-stone-200 dark:hover:bg-stone-700"
+                : "border-white/30 bg-black/25 backdrop-blur-sm text-white hover:bg-black/45"
             }`}
             aria-label="Toggle Theme"
           >
@@ -169,7 +160,7 @@ export default function Navbar() {
         <button
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           className={`md:hidden p-2 transition-colors duration-500 ease-in-out ${
-            showSolidBg ? "text-stone-800 dark:text-stone-200 hover:text-[#580A14] dark:hover:text-amber-500" : "text-amber-100 hover:text-amber-300"
+            showSolidBg ? "text-stone-800 dark:text-stone-200 hover:text-[#78121F] dark:hover:text-[#E5B869]" : "text-white hover:text-[#E5B869]"
           }`}
           aria-label="Toggle Menu"
         >
@@ -182,8 +173,8 @@ export default function Navbar() {
         <div
           className={`md:hidden px-4 pt-2 pb-6 space-y-3 transition-all duration-500 ease-in-out ${
             showSolidBg
-              ? "bg-white/95 dark:bg-[#1C1917]/95 backdrop-blur-md border-b border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200"
-              : "bg-[#3D060D]/95 backdrop-blur-md border-b border-amber-950 text-amber-100"
+              ? "bg-white/95 dark:bg-[#1C1917]/95 backdrop-blur-md border-b border-stone-200 dark:border-white/25 text-stone-800 dark:text-stone-200"
+              : "bg-[#3B0A0D]/95 backdrop-blur-md border-b border-white/25 text-white"
           }`}
         >
           <Link
@@ -192,8 +183,8 @@ export default function Navbar() {
             className={`block py-2 font-medium transition-colors ${
               pathname === "/"
                 ? showSolidBg
-                  ? "text-[#580A14] dark:text-amber-500 font-bold"
-                  : "text-amber-300 font-bold"
+                  ? "text-[#78121F] dark:text-[#E5B869] font-bold"
+                  : "text-[#E5B869] font-bold"
                 : "hover:opacity-80"
             }`}
           >
@@ -205,8 +196,8 @@ export default function Navbar() {
             className={`block py-2 font-medium transition-colors ${
               pathname.startsWith("/atraksi")
                 ? showSolidBg
-                  ? "text-[#580A14] dark:text-amber-500 font-bold"
-                  : "text-amber-300 font-bold"
+                  ? "text-[#78121F] dark:text-[#E5B869] font-bold"
+                  : "text-[#E5B869] font-bold"
                 : "hover:opacity-80"
             }`}
           >
@@ -217,12 +208,12 @@ export default function Navbar() {
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setIsMobileMenuOpen(false)}
-            className={`block py-2 font-medium transition-colors hover:opacity-80`}
+            className="block py-2 font-medium transition-colors hover:opacity-80"
           >
             {language === "ID" ? "Web Utama Odeon" : "Odeon Main Web"}
           </Link>
-          
-          <div className="pt-2 mt-2 border-t border-stone-300/30 dark:border-stone-700/50 flex items-center justify-between">
+
+          <div className="pt-2 mt-2 border-t border-stone-300/30 dark:border-white/20 flex items-center justify-between">
             <span className="text-xs opacity-75">
               {language === "ID" ? "Pengaturan" : "Settings"}
             </span>
@@ -231,8 +222,8 @@ export default function Navbar() {
                 onClick={toggleTheme}
                 className={`flex items-center justify-center w-8 h-8 rounded-full border transition-colors duration-300 ${
                   showSolidBg
-                    ? "border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-[#580A14] dark:text-amber-500"
-                    : "border-amber-800 text-amber-200"
+                    ? "border-stone-300 dark:border-white/30 bg-stone-100 dark:bg-stone-800 text-[#78121F] dark:text-[#E5B869]"
+                    : "border-white/30 text-white"
                 }`}
                 aria-label="Toggle Theme"
               >
@@ -243,8 +234,8 @@ export default function Navbar() {
                 onClick={toggleLanguage}
                 className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border transition-colors duration-300 ${
                   showSolidBg
-                    ? "border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-[#580A14] dark:text-amber-500"
-                    : "border-amber-800 text-amber-200"
+                    ? "border-stone-300 dark:border-white/30 bg-stone-100 dark:bg-stone-800 text-[#78121F] dark:text-[#E5B869]"
+                    : "border-white/30 text-white"
                 }`}
               >
                 <Globe className="w-3.5 h-3.5" />

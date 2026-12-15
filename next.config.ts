@@ -6,6 +6,15 @@ const nextConfig: NextConfig = {
     // Mengabaikan error pemetaan tipe validator agar proses build berhasil
     ignoreBuildErrors: true,
   },
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "plvnxtfbjuitenlkbrsp.supabase.co",
+        pathname: "/storage/v1/object/public/**",
+      },
+    ],
+  },
 };
 
 export default nextConfig;

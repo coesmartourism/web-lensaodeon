@@ -1,81 +1,79 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { MapContainer, Marker, Popup, useMap } from "react-leaflet";
+import { useState, useEffect, useRef, useMemo } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { ATTRACTIONS_DATA, Attraction } from "../../data/attractions";
-import { MapPin, ExternalLink, X, Clock, Navigation } from "lucide-react";
+import { MapPin, ExternalLink, X, BookOpen, LayoutGrid, Compass } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
+import { createClient } from "@/lib/supabase";
 
 const ODEON_CENTER: [number, number] = [-6.92185, 106.9235];
 
-function GoogleTileLayer() {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!map) return;
-
-    const googleTile = L.tileLayer(
-      "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-      {
-        attribution: "&copy; Google Maps",
-        maxZoom: 21,
-      }
-    );
-
-    googleTile.addTo(map);
-
-    return () => {
-      if (map && googleTile) {
-        map.removeLayer(googleTile);
-      }
-    };
-  }, [map]);
-
-  return null;
+interface MapAttraction {
+  id: string;
+  name_id: string;
+  name_en: string;
+  category: "heritage" | "culinary";
+  map_description_id: string | null;
+  map_description_en: string | null;
+  description_id: string;
+  description_en: string;
+  operational_hours: string;
+  status_info_id: string | null;
+  status_info_en: string | null;
+  footer_note_id: string | null;
+  footer_note_en: string | null;
+  gmaps_url: string | null;
+  lat: number;
+  lng: number;
 }
 
-const createCustomMarker = (name: string, category: string, isHovered: boolean) => {
-  const isHeritage = category === "Wisata & Budaya" || category === "Heritage & Culture";
-  const bgColor = isHeritage ? "#8E2828" : "#D97706";
-  const size = isHovered ? 48 : 40;
+const createCustomMarker = (name: string, category: "heritage" | "culinary", isHovered: boolean) => {
+  const isHeritage = category === "heritage";
+
+  const pinGradient = isHeritage
+    ? "linear-gradient(135deg, #E11D48 0%, #78121F 100%)"
+    : "linear-gradient(135deg, #B45309 0%, #8B4B1A 100%)";
+
+  const labelBorderColor = isHeritage ? "#FDA4AF" : "#FCD34D";
+  const circleSize = isHovered ? 38 : 34;
+  const iconSize = isHovered ? 18 : 16;
 
   return L.divIcon({
     className: "custom-odeon-pin",
     html: `
-      <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translate(-50%, -100%); cursor: pointer;">
+      <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translate(-50%, -85%); cursor: pointer;">
         <div style="
-          background-color: ${bgColor};
-          width: ${size}px;
-          height: ${size}px;
-          border-radius: 50% 50% 50% 0;
-          transform: rotate(-45deg);
+          background: ${pinGradient};
+          width: ${circleSize}px;
+          height: ${circleSize}px;
+          border-radius: 9999px;
           display: flex;
           align-items: center;
           justify-content: center;
-          border: 2.5px solid white;
-          box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+          border: 2px solid #FFFFFF;
+          box-shadow: 0 4px 10px rgba(0,0,0,0.28);
           transition: all 0.2s ease-in-out;
         ">
-          <div style="transform: rotate(45deg); color: white; display: flex; align-items: center; justify-content: center;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="${isHovered ? 22 : 18}" height="${isHovered ? 22 : 18}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-          </div>
+          <svg xmlns="http://www.w3.org/2000/svg" width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
         </div>
         
         <div style="
-          margin-top: 6px;
-          background-color: #3D060D;
-          color: #F59E0B;
-          font-weight: 700;
+          margin-top: 4px;
+          background-color: rgba(255, 255, 255, 0.96);
+          color: #1C1917;
+          font-weight: 600;
           font-size: 11px;
+          line-height: 1.2;
           padding: 3px 10px;
-          border-radius: 8px;
-          box-shadow: 0 3px 8px rgba(0,0,0,0.3);
-          border: 1.5px solid #580A14;
+          border-radius: 7px;
+          box-shadow: 0 2px 6px rgba(0,0,0,0.14);
+          border: 1.5px solid ${labelBorderColor};
           white-space: nowrap;
-          font-family: sans-serif;
-          letter-spacing: 0.3px;
+          font-family: inherit;
         ">
           ${name}
         </div>
@@ -91,14 +89,20 @@ const mapContent = {
     allFilter: "Semua",
     heritageFilter: "Wisata & Budaya",
     culinaryFilter: "Kuliner Legendaris",
-    guideButton: "📖 Panduan Peta",
-    guideBadge: "Panduan Eksplorasi Odeon",
+    spotsLabel: "Titik",
+    guideButton: "Panduan Peta",
+    guideBadge: "PANDUAN EKSPLORASI ODEON",
     guideTitle: "Jelajahi titik ikonik di kawasan pecinan",
-    guideDesc: "Arahkan kursor ke titik lokasi untuk melihat info lengkap secara interaktif.",
-    guideItem1Title: "Hover / Klik Pin Marker",
-    guideItem1Desc: "Buka kartu info detail dan petunjuk arah langsung di lokasi pin.",
-    guideItem2Title: "Tampilan Google Maps",
-    guideItem2Desc: "Peta menggunakan Google Maps Roadmap asli.",
+    guideDesc:
+      "Gunakan peta interaktif di bawah untuk melihat lokasi destinasi cagar budaya dan kuliner legendaris yang tersebar di koridor Jl. Pajagalan dan sekitarnya.",
+    guideCard1Title: "Filter Kategori",
+    guideCard1Desc: "Ganti antara semua titik, Wisata Sejarah, atau Kuliner Legendaris.",
+    guideCard2Title: "Kode Warna Marker",
+    guideCard2Desc: "Merah untuk cagar budaya/wisata, Cokelat/Gold untuk santapan kuliner.",
+    guideCard3Title: "Klik Pin / Marker",
+    guideCard3Desc: "Buka kartu detail foto, jam buka, dan petunjuk arah ke destinasi.",
+    guideCard4Title: "Jarak Ramah Pejalan Kaki",
+    guideCard4Desc: "Seluruh titik berdekatan (~15–20 menit) di koridor Jl. Pajagalan & sekitarnya.",
     getDirections: "Petunjuk Arah",
     footerTitle: "Kawasan Cagar Budaya & Kuliner Odeon Sukabumi",
     footerAddress: "Jl. Pajagalan, Nyomplong, Kec. Warudoyong, Kota Sukabumi, Jawa Barat 43131",
@@ -108,14 +112,20 @@ const mapContent = {
     allFilter: "All",
     heritageFilter: "Heritage & Culture",
     culinaryFilter: "Legendary Culinary",
-    guideButton: "📖 Map Guide",
-    guideBadge: "Odeon Exploration Guide",
+    spotsLabel: "Spots",
+    guideButton: "Map Guide",
+    guideBadge: "ODEON EXPLORATION GUIDE",
     guideTitle: "Explore iconic spots in the Chinatown area",
-    guideDesc: "Hover over map markers to view detailed information interactively.",
-    guideItem1Title: "Hover / Click Pin Marker",
-    guideItem1Desc: "Open detailed info card and directions directly at the pin position.",
-    guideItem2Title: "Google Maps View",
-    guideItem2Desc: "Map rendered using genuine Google Maps Roadmap.",
+    guideDesc:
+      "Use the interactive map below to view cultural heritage destinations and legendary culinary spots spread along the Jl. Pajagalan corridor and surroundings.",
+    guideCard1Title: "Category Filter",
+    guideCard1Desc: "Switch between all spots, Historical Heritage, or Legendary Culinary.",
+    guideCard2Title: "Marker Color Code",
+    guideCard2Desc: "Red for cultural heritage/tourism, Brown/Gold for culinary delights.",
+    guideCard3Title: "Click Pin / Marker",
+    guideCard3Desc: "Open detail card with info, opening hours, and directions to the destination.",
+    guideCard4Title: "Walkable Distance",
+    guideCard4Desc: "All spots are close together (~15–20 mins) along Jl. Pajagalan & surroundings.",
     getDirections: "Get Directions",
     footerTitle: "Odeon Sukabumi Cultural Heritage & Culinary Area",
     footerAddress: "Jl. Pajagalan, Nyomplong, Warudoyong, Sukabumi City, West Java 43131",
@@ -123,233 +133,396 @@ const mapContent = {
   },
 };
 
-// Terjemahan Deskripsi berdasarkan ID Lokasi Asli
-const ATTRACTION_TRANSLATIONS_EN: Record<string, { category: string; description: string }> = {
-  "vihara-widhi-sakti": {
-    category: "Heritage & Culture",
-    description: "A historic Chinese temple in the Odeon area featuring classic Chinese architectural ornaments and traditional lanterns.",
-  },
-  "odeon-kopitiam": {
-    category: "Legendary Culinary",
-    description: "A classic vintage coffee shop serving traditional snacks and a favorite relaxing spot for tourists.",
-  },
-  "museum-tionghoa-sukabumi": {
-    category: "Heritage & Culture",
-    description: "A museum showcasing the history, artifacts, and cultural journey of ethnic Chinese heritage in Soekaboemi.",
-  },
-};
+const LEAFLET_CUSTOM_CSS = `
+  .leaflet-popup-content-wrapper {
+    padding: 0 !important;
+    border-radius: 1.25rem !important;
+    overflow: hidden !important;
+    box-shadow: 0 12px 30px -5px rgba(0, 0, 0, 0.22) !important;
+    background: transparent !important;
+  }
+  .leaflet-popup-content {
+    margin: 0 !important;
+    width: min(448px, 86vw) !important;
+  }
+  .leaflet-popup-close-button {
+    top: 14px !important;
+    right: 14px !important;
+    font-size: 20px !important;
+    color: #78716C !important;
+    width: 28px !important;
+    height: 28px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 9999px !important;
+    z-index: 20 !important;
+  }
+  .leaflet-popup-close-button:hover {
+    background-color: rgba(120, 113, 108, 0.12) !important;
+    color: #1C1917 !important;
+  }
+  .leaflet-popup-content a,
+  .leaflet-popup-content a:link,
+  .leaflet-popup-content a:visited,
+  .leaflet-container a,
+  .leaflet-container a:link {
+    text-decoration: none !important;
+  }
+  .leaflet-container {
+    font-family: inherit !important;
+  }
+`;
 
 export default function OdeonMap() {
+  const [attractions, setAttractions] = useState<MapAttraction[]>([]);
   const [activeCategory, setActiveCategory] = useState<string>("Semua");
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState<boolean>(true);
 
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const markersLayerRef = useRef<L.LayerGroup | null>(null);
+
   const { language } = useLanguage();
-  const t = mapContent[language as keyof typeof mapContent] ?? mapContent.ID;
+  const isEn = language === "EN";
+  const t = mapContent[isEn ? "EN" : "ID"];
+  const supabase = useMemo(() => createClient(), []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadMapSpots = async () => {
+      const { data, error } = await supabase
+        .from("attractions")
+        .select(
+          "id, name_id, name_en, category, map_description_id, map_description_en, description_id, description_en, operational_hours, status_info_id, status_info_en, footer_note_id, footer_note_en, gmaps_url, lat, lng"
+        )
+        .order("created_at", { ascending: true });
+
+      if (!error && data && isMounted) {
+        const validSpots = data.filter(
+          (item) =>
+            typeof item.lat === "number" &&
+            typeof item.lng === "number" &&
+            !isNaN(item.lat) &&
+            !isNaN(item.lng)
+        );
+        setAttractions(validSpots as MapAttraction[]);
+      }
+    };
+
+    loadMapSpots();
+    return () => {
+      isMounted = false;
+    };
+  }, [supabase]);
+
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!container) return;
+
+    const leafletEl = container as HTMLDivElement & { _leaflet_id?: number | null };
+    if (leafletEl._leaflet_id) {
+      leafletEl._leaflet_id = null;
+    }
+
+    const map = L.map(container, {
+      center: ODEON_CENTER,
+      zoom: 17,
+      scrollWheelZoom: false,
+    });
+
+    L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+      attribution: "&copy; Google Maps",
+      maxZoom: 21,
+    }).addTo(map);
+
+    const markersLayer = L.layerGroup().addTo(map);
+
+    mapInstanceRef.current = map;
+    markersLayerRef.current = markersLayer;
+
+    return () => {
+      map.remove();
+      mapInstanceRef.current = null;
+      markersLayerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const markersLayer = markersLayerRef.current;
+    if (!map || !markersLayer) return;
+
+    markersLayer.clearLayers();
+
+    const filtered = attractions.filter((item) => {
+      if (activeCategory === "Semua") return true;
+      if (activeCategory === "Wisata & Budaya") return item.category === "heritage";
+      if (activeCategory === "Kuliner Legendaris") return item.category === "culinary";
+      return true;
+    });
+
+    filtered.forEach((item) => {
+      const titleText = isEn ? item.name_en : item.name_id;
+      const descText = isEn
+        ? item.map_description_en || item.description_en
+        : item.map_description_id || item.description_id;
+      const badgeText = item.category === "heritage" ? t.heritageFilter : t.culinaryFilter;
+
+      const statusInfoText = isEn
+        ? item.status_info_en || item.status_info_id
+        : item.status_info_id;
+
+      const bottomLeftNote =
+        (isEn
+          ? item.footer_note_en || item.footer_note_id || item.operational_hours
+          : item.footer_note_id || item.operational_hours) || "";
+
+      const googleMapsUrl =
+        item.gmaps_url && item.gmaps_url.trim() !== ""
+          ? item.gmaps_url
+          : `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`;
+
+      const marker = L.marker([item.lat, item.lng], {
+        icon: createCustomMarker(titleText, item.category, false),
+      });
+
+      const popupHtml = `
+        <div class="bg-white dark:bg-[#1C1917] p-5 border border-[#E7E5E4] dark:border-white/30 rounded-[20px]">
+          <div class="flex items-start gap-4 pr-6">
+            <div class="w-12 h-12 rounded-2xl bg-[#78121F] text-white flex items-center justify-center shrink-0 shadow-sm border border-transparent dark:border-white/25">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            </div>
+
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-block text-[10px] font-bold uppercase tracking-wider text-[#78121F] bg-[#FFE4E6] border border-[#FDA4AF] px-2.5 py-0.5 rounded-md">
+                  ${badgeText}
+                </span>
+                ${
+                  statusInfoText
+                    ? `<span class="text-xs text-[#78716C] dark:text-stone-300 font-normal">${statusInfoText}</span>`
+                    : ""
+                }
+              </div>
+
+              <h3 class="font-sans font-bold text-lg text-[#1C1917] dark:text-white leading-snug">
+                ${titleText}
+              </h3>
+
+              <p class="text-xs sm:text-[13px] text-[#57534E] dark:text-stone-300 leading-relaxed line-clamp-2">
+                ${descText}
+              </p>
+            </div>
+          </div>
+
+          <div class="my-3.5 border-t border-[#E7E5E4] dark:border-white/20"></div>
+
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-1.5 text-xs text-[#78716C] dark:text-stone-300 min-w-0">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-[#A8A29E] dark:text-stone-400 shrink-0"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span class="truncate">${bottomLeftNote}</span>
+            </div>
+
+            <a
+              href="${googleMapsUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 bg-[#78121F] hover:bg-[#5E0E18] text-white !text-white font-semibold px-4 py-2 rounded-xl transition-colors shadow-sm text-xs shrink-0 border border-transparent dark:border-white/25"
+            >
+              <span class="!text-white">${t.getDirections}</span>
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white !text-white"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+            </a>
+          </div>
+        </div>
+      `;
+
+      marker.bindPopup(popupHtml, {
+        className: "custom-popup-card",
+        autoPan: true,
+        maxWidth: 448,
+      });
+
+      marker.on("mouseover", () => {
+        marker.setIcon(createCustomMarker(titleText, item.category, true));
+        marker.openPopup();
+      });
+
+      marker.on("mouseout", () => {
+        marker.setIcon(createCustomMarker(titleText, item.category, false));
+      });
+
+      marker.addTo(markersLayer);
+    });
+  }, [attractions, activeCategory, isEn, t]);
 
   const overallKawasanGmapsUrl = "https://maps.google.com/?q=Odeon+Kampoeng+Naga+Sukabumi";
-
-  const filteredAttractions = ATTRACTIONS_DATA.filter((item) => {
-    if (activeCategory === "Semua") return true;
-    if (activeCategory === "Wisata & Budaya") return item.category === "Wisata & Budaya";
-    if (activeCategory === "Kuliner Legendaris") return item.category === "Kuliner Legendaris";
-    return true;
-  });
+  const heritageCount = attractions.filter((i) => i.category === "heritage").length;
+  const culinaryCount = attractions.filter((i) => i.category === "culinary").length;
 
   return (
-    <div className="bg-white dark:bg-stone-900 rounded-3xl p-4 sm:p-6 shadow-sm border border-stone-200/90 dark:border-stone-800 space-y-6">
-      <style jsx global>{`
-        .leaflet-popup-content-wrapper {
-          padding: 0 !important;
-          border-radius: 1rem !important;
-          overflow: hidden !important;
-          box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25) !important;
-        }
-        .leaflet-popup-content {
-          margin: 0 !important;
-          width: 320px !important;
-        }
-        .leaflet-popup-content a,
-        .leaflet-popup-content a:link,
-        .leaflet-popup-content a:visited,
-        .leaflet-container a,
-        .leaflet-container a:link {
-          color: inherit !important;
-          text-decoration: none !important;
-        }
-        .leaflet-container {
-          font-family: inherit !important;
-        }
-      `}</style>
+    <div className="bg-white dark:bg-[#1C1917] rounded-3xl p-4 sm:p-6 shadow-sm border border-stone-200/90 dark:border-white/25 space-y-5 transition-colors">
+      <style dangerouslySetInnerHTML={{ __html: LEAFLET_CUSTOM_CSS }} />
 
-      {/* 1. Header & Filter Kategori */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setActiveCategory("Semua")}
-            className={`px-4 py-2 rounded-full text-xs font-semibold transition-colors ${
+            className={`px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-2 border ${
               activeCategory === "Semua"
-                ? "bg-[#580A14] dark:bg-amber-600 text-white dark:text-stone-950 shadow-sm"
-                : "bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700"
+                ? "bg-[#78121F] text-white border-[#78121F] dark:border-white/40 shadow-sm"
+                : "bg-white dark:bg-stone-800 text-[#1C1917] dark:text-stone-200 border-[#E7E5E4] dark:border-white/20 hover:bg-stone-50 dark:hover:bg-stone-700"
             }`}
           >
-            {t.allFilter} ({ATTRACTIONS_DATA.length} {language === "ID" ? "Titik" : "Spots"})
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>
+              {t.allFilter} ({attractions.length} {t.spotsLabel})
+            </span>
           </button>
+
           <button
             onClick={() => setActiveCategory("Wisata & Budaya")}
-            className={`px-4 py-2 rounded-full text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+            className={`px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-2 border ${
               activeCategory === "Wisata & Budaya"
-                ? "bg-[#580A14] dark:bg-amber-600 text-white dark:text-stone-950 shadow-sm"
-                : "bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700"
+                ? "bg-[#78121F] text-white border-[#78121F] dark:border-white/40 shadow-sm"
+                : "bg-white dark:bg-stone-800 text-[#1C1917] dark:text-stone-200 border-[#E7E5E4] dark:border-white/20 hover:bg-stone-50 dark:hover:bg-stone-700"
             }`}
           >
-            <span className="w-2 h-2 rounded-full bg-[#580A14] dark:bg-amber-500" />
-            {t.heritageFilter} (2)
+            <span
+              className={`w-2 h-2 rounded-full ${
+                activeCategory === "Wisata & Budaya" ? "bg-white" : "bg-[#78121F] dark:bg-rose-400"
+              }`}
+            />
+            <span>
+              {t.heritageFilter} ({heritageCount})
+            </span>
           </button>
+
           <button
             onClick={() => setActiveCategory("Kuliner Legendaris")}
-            className={`px-4 py-2 rounded-full text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+            className={`px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-2 border ${
               activeCategory === "Kuliner Legendaris"
-                ? "bg-amber-700 dark:bg-amber-600 text-white dark:text-stone-950 shadow-sm"
-                : "bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700"
+                ? "bg-[#9A4E12] text-white border-[#9A4E12] dark:border-white/40 shadow-sm"
+                : "bg-white dark:bg-stone-800 text-[#1C1917] dark:text-stone-200 border-[#E7E5E4] dark:border-white/20 hover:bg-stone-50 dark:hover:bg-stone-700"
             }`}
           >
-            <span className="w-2 h-2 rounded-full bg-amber-700 dark:bg-amber-400" />
-            {t.culinaryFilter} (1)
+            <span
+              className={`w-2 h-2 rounded-full ${
+                activeCategory === "Kuliner Legendaris" ? "bg-white" : "bg-[#9A4E12] dark:bg-amber-400"
+              }`}
+            />
+            <span>
+              {t.culinaryFilter} ({culinaryCount})
+            </span>
           </button>
         </div>
 
         <button
           onClick={() => setShowGuide(!showGuide)}
-          className="text-xs font-semibold px-3 py-1.5 rounded-full border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors flex items-center gap-1"
+          className="text-xs font-semibold px-4 py-2 rounded-full border border-[#FDE68A] dark:border-white/30 bg-[#FFFBEB] dark:bg-stone-800 text-[#78350F] dark:text-amber-200 hover:bg-amber-100/80 dark:hover:bg-stone-700 transition-colors flex items-center gap-2"
         >
-          {t.guideButton}
+          <BookOpen className="w-3.5 h-3.5 text-[#92400E] dark:text-amber-300" />
+          <span>{t.guideButton}</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-[#D97706]" />
         </button>
       </div>
 
-      {/* 2. Banner Panduan */}
       {showGuide && (
-        <div className="relative bg-amber-50/60 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/50 rounded-2xl p-4 md:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-stone-700 dark:text-stone-300">
+        <div className="relative bg-[#FAF8F5] dark:bg-stone-800/80 border border-[#E7E5E4] dark:border-white/25 rounded-2xl p-5 md:p-6 transition-colors">
           <button
             onClick={() => setShowGuide(false)}
-            className="absolute top-3 right-3 text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-300"
+            aria-label="Tutup panduan"
+            className="absolute top-3.5 right-3.5 text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
-          
-          <div className="md:col-span-1 space-y-1 border-b md:border-b-0 md:border-r border-amber-200/60 dark:border-amber-900/40 pb-3 md:pb-0 md:pr-4">
-            <span className="text-[10px] uppercase font-bold text-[#580A14] dark:text-amber-400 tracking-wider">
-              {t.guideBadge}
-            </span>
-            <h4 className="font-serif font-bold text-sm text-stone-900 dark:text-stone-100">
-              {t.guideTitle}
-            </h4>
-            <p className="text-stone-600 dark:text-stone-400 text-[11px] leading-relaxed">
-              {t.guideDesc}
-            </p>
-          </div>
 
-          <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div className="space-y-0.5">
-              <strong className="text-stone-900 dark:text-stone-100 font-semibold">• {t.guideItem1Title}</strong>
-              <p className="text-stone-600 dark:text-stone-400 text-[11px]">{t.guideItem1Desc}</p>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-4 flex items-start gap-3.5 pr-4">
+              <div className="w-10 h-10 rounded-xl bg-[#78121F] text-white flex items-center justify-center shrink-0 shadow-sm border border-transparent dark:border-white/25">
+                <BookOpen className="w-4 h-4" />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#78121F] dark:text-[#E5B869]">
+                  <Compass className="w-3 h-3" />
+                  <span>{t.guideBadge}</span>
+                </div>
+                <h4 className="font-sans font-bold text-sm text-[#1C1917] dark:text-white leading-snug">
+                  {t.guideTitle}
+                </h4>
+                <p className="text-xs text-[#78716C] dark:text-stone-300 leading-relaxed">
+                  {t.guideDesc}
+                </p>
+              </div>
             </div>
-            <div className="space-y-0.5">
-              <strong className="text-stone-900 dark:text-stone-100 font-semibold">• {t.guideItem2Title}</strong>
-              <p className="text-stone-600 dark:text-stone-400 text-[11px]">{t.guideItem2Desc}</p>
+
+            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3 pr-0 lg:pr-5">
+              <div className="bg-white dark:bg-[#1C1917] border border-[#E7E5E4] dark:border-white/20 rounded-xl p-3.5 flex items-start gap-2.5">
+                <span className="mt-1.5 w-2 h-2 rounded-full bg-[#78121F] dark:bg-rose-400 shrink-0" />
+                <div className="space-y-0.5">
+                  <strong className="block text-xs font-bold text-[#1C1917] dark:text-white">
+                    {t.guideCard1Title}
+                  </strong>
+                  <p className="text-[11px] text-[#78716C] dark:text-stone-300 leading-relaxed">
+                    {t.guideCard1Desc}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-[#1C1917] border border-[#E7E5E4] dark:border-white/20 rounded-xl p-3.5 flex items-start gap-2.5">
+                <span className="mt-1.5 w-2 h-2 rounded-full bg-[#B45309] dark:bg-amber-400 shrink-0" />
+                <div className="space-y-0.5">
+                  <strong className="block text-xs font-bold text-[#1C1917] dark:text-white">
+                    {t.guideCard2Title}
+                  </strong>
+                  <p className="text-[11px] text-[#78716C] dark:text-stone-300 leading-relaxed">
+                    {t.guideCard2Desc}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-[#1C1917] border border-[#E7E5E4] dark:border-white/20 rounded-xl p-3.5 flex items-start gap-2.5">
+                <span className="mt-1.5 w-2 h-2 rounded-full bg-[#78121F] dark:bg-rose-400 shrink-0" />
+                <div className="space-y-0.5">
+                  <strong className="block text-xs font-bold text-[#1C1917] dark:text-white">
+                    {t.guideCard3Title}
+                  </strong>
+                  <p className="text-[11px] text-[#78716C] dark:text-stone-300 leading-relaxed">
+                    {t.guideCard3Desc}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-[#1C1917] border border-[#E7E5E4] dark:border-white/20 rounded-xl p-3.5 flex items-start gap-2.5">
+                <span className="mt-1.5 w-2 h-2 rounded-full bg-[#B45309] dark:bg-amber-400 shrink-0" />
+                <div className="space-y-0.5">
+                  <strong className="block text-xs font-bold text-[#1C1917] dark:text-white">
+                    {t.guideCard4Title}
+                  </strong>
+                  <p className="text-[11px] text-[#78716C] dark:text-stone-300 leading-relaxed">
+                    {t.guideCard4Desc}
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* 3. Peta Interaktif Utama */}
-      <div className="relative w-full h-[480px] md:h-[520px] rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-800 z-10 shadow-inner">
-        <MapContainer
-          center={ODEON_CENTER}
-          zoom={17}
-          scrollWheelZoom={false}
-          className="w-full h-full"
-        >
-          <GoogleTileLayer />
-
-          {filteredAttractions.map((item: Attraction) => {
-            const isHovered = hoveredId === item.id;
-            
-            const categoryText =
-              language === "EN"
-                ? ATTRACTION_TRANSLATIONS_EN[item.id]?.category ?? item.category
-                : item.category;
-
-            const descriptionText =
-              language === "EN"
-                ? ATTRACTION_TRANSLATIONS_EN[item.id]?.description ?? item.description
-                : item.description;
-
-            return (
-              <Marker
-                key={item.id}
-                position={[item.location.lat, item.location.lng]}
-                icon={createCustomMarker(item.name, item.category, isHovered)}
-                eventHandlers={{
-                  mouseover: (e) => {
-                    setHoveredId(item.id);
-                    e.target.openPopup();
-                  },
-                  mouseout: () => setHoveredId(null),
-                }}
-              >
-                <Popup className="custom-popup-card" autoPan={true}>
-                  <div className="bg-white dark:bg-stone-900 p-4 space-y-3">
-                    <div className="flex gap-3 items-start">
-                      <div className="w-10 h-10 rounded-xl bg-[#580A14] text-amber-100 flex items-center justify-center shrink-0 shadow-sm">
-                        <MapPin className="w-5 h-5" />
-                      </div>
-                      <div className="space-y-1">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-[#580A14] dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
-                          {categoryText}
-                        </span>
-                        <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 leading-snug pt-1.5">
-                          {item.name}
-                        </h3>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-2">
-                      {descriptionText}
-                    </p>
-
-                    <div className="pt-2 flex items-center justify-between gap-2 border-t border-stone-100 dark:border-stone-800">
-                      <div className="flex items-center gap-1 text-[11px] text-stone-500 dark:text-stone-400">
-                        <Clock className="w-3.5 h-3.5 text-[#580A14] dark:text-amber-400" />
-                        <span>{item.operationalHours}</span>
-                      </div>
-                      <a
-                        href={item.location.googleMapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 bg-[#580A14] hover:bg-amber-900 dark:bg-amber-600 dark:hover:bg-amber-500 text-white dark:text-stone-950 !text-white dark:!text-stone-950 font-semibold px-3 py-1.5 rounded-lg transition-colors shadow-sm text-xs"
-                      >
-                        <span className="!text-white dark:!text-stone-950">{t.getDirections}</span>
-                        <Navigation className="w-3 h-3 text-white dark:text-stone-950 !text-white dark:!text-stone-950" />
-                      </a>
-                    </div>
-                  </div>
-                </Popup>
-              </Marker>
-            );
-          })}
-        </MapContainer>
+      <div className="relative w-full h-[480px] md:h-[520px] rounded-2xl overflow-hidden border border-stone-200 dark:border-white/25 z-10 shadow-inner">
+        <div ref={mapContainerRef} className="w-full h-full" />
       </div>
 
-      {/* 4. Footer Bar Peta */}
-      <div className="bg-stone-50 dark:bg-stone-800 rounded-2xl p-4 border border-stone-200/80 dark:border-stone-700 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2 text-stone-700 dark:text-stone-300 font-medium">
-          <div className="w-7 h-7 rounded-full bg-stone-200 dark:bg-stone-700 flex items-center justify-center shrink-0">
-            <MapPin className="w-4 h-4 text-[#580A14] dark:text-amber-400" />
+      <div className="bg-[#FAF8F5] dark:bg-stone-800/80 rounded-2xl p-4 border border-[#E7E5E4] dark:border-white/25 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-3 text-stone-700 dark:text-stone-200 font-medium">
+          <div className="w-9 h-9 rounded-full bg-[#F5EBE9] dark:bg-stone-700 border border-[#E7D5D2] dark:border-white/20 flex items-center justify-center shrink-0">
+            <MapPin className="w-4 h-4 text-[#78121F] dark:text-[#E5B869]" />
           </div>
           <div>
-            <strong className="block text-stone-900 dark:text-stone-100">{t.footerTitle}</strong>
-            <span className="text-stone-500 dark:text-stone-400 text-[11px]">{t.footerAddress}</span>
+            <strong className="block text-[#1C1917] dark:text-white">{t.footerTitle}</strong>
+            <span className="text-[#78716C] dark:text-stone-400 text-[11px]">{t.footerAddress}</span>
           </div>
         </div>
 
@@ -357,7 +530,7 @@ export default function OdeonMap() {
           href={overallKawasanGmapsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 bg-[#580A14] hover:bg-amber-900 dark:bg-amber-600 dark:hover:bg-amber-500 text-amber-100 dark:text-stone-950 px-4 py-2.5 rounded-xl font-semibold transition-colors shrink-0 shadow-sm"
+          className="inline-flex items-center gap-2 bg-[#78121F] hover:bg-[#5E0E18] text-white px-4 py-2.5 rounded-xl font-semibold transition-colors shrink-0 shadow-sm border border-transparent dark:border-white/25"
         >
           <span>{t.openGmaps}</span>
           <ExternalLink className="w-3.5 h-3.5" />

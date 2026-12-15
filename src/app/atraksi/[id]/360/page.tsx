@@ -1,22 +1,30 @@
 "use client";
 
-import { use, useState, useEffect, useRef } from "react";
+import { use, useState, useEffect, useRef, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  MapPin,
+  Map,
   Compass,
   ArrowRight,
+  ChevronRight,
+  ChevronLeft,
   Maximize2,
   Minimize2,
   Box,
-  Layers,
-  RotateCw,
-  Info,
+  RotateCcw,
+  HelpCircle,
+  ZoomIn,
+  ZoomOut,
+  Eye,
+  EyeOff,
+  MapPinPlus,
+  X,
 } from "lucide-react";
-import { useLanguage } from "../../../../context/LanguageContext";
-import FadeIn from "../../../../components/FadeIn";
+import { useLanguage } from "@/context/LanguageContext";
+import FadeIn from "@/components/FadeIn";
+import { createClient } from "@/lib/supabase";
 
 declare global {
   interface Window {
@@ -24,319 +32,304 @@ declare global {
   }
 }
 
-// CONFIG DATA MULTI-SCENE 360 PER DESTINASI
-const tour360DetailData: Record<
-  string,
-  {
-    title: string;
-    badgeTag: { ID: string; EN: string };
-    defaultScene: string;
-    scenes: Record<
-      string,
-      {
-        title: { ID: string; EN: string };
-        image: string; // URL Sampel Foto 360° Equirectangular
-        pitch?: number;
-        yaw?: number;
-        hfov?: number;
-        hotSpots?: Array<{
-          pitch: number;
-          yaw: number;
-          type: "scene" | "info";
-          text: { ID: string; EN: string };
-          sceneId?: string; // ID Scene tujuan jika type === "scene"
-        }>;
-      }
-    >;
-    mapsUrl: string;
-    model3dImage: string;
-    infoParagraphs: { ID: string[]; EN: string[] };
-  }
-> = {
-  "vihara-widhi-sakti": {
-    title: "Vihara Widhi Sakti (Odeon)",
-    badgeTag: {
-      ID: "Live Tour 360°: Vihara Widhi Sakti",
-      EN: "Live Tour 360°: Vihara Widhi Sakti",
-    },
-    defaultScene: "halaman_utama",
-    scenes: {
-      halaman_utama: {
-        title: {
-          ID: "Pelataran Utama Vihara",
-          EN: "Main Courtyard of Vihara",
-        },
-        image: "/360/Vihara1.jpg", // Sampel panorama 1
-        pitch: 0,
-        yaw: 0,
-        hfov: 110,
-        hotSpots: [
-          {
-            pitch: -1.27,
-            yaw: 88.2,
-            type: "scene",
-            text: {
-              ID: "Naik ke lantai 2 ah",
-              EN: "Go up to the second floor",
-            },
-            sceneId: "serambi_altar",
-          },
-          {
-            pitch: -28,
-            yaw: -89,
-            type: "info",
-            text: {
-              ID: "Altar Pemujaan",
-              EN: "Main Altar",
-            },
-          },
-          {
-            pitch: -9.25,
-            yaw: -90,
-            type: "info",
-            text: {
-              ID: "Bodhisattva",
-              EN: "Bodhisattva",
-            },
-          },
-        ],
-      },
-      serambi_altar: {
-        title: {
-          ID: "Serambi & Ruang Altar Suci",
-          EN: "Sacred Altar Porch & Hall",
-        },
-        image: "/360/Vihara2.jpg", // Sampel panorama 2
-        pitch: 0,
-        yaw: 0,
-        hfov: 100,
-        hotSpots: [
-          {
-            pitch: -42.7,
-            yaw: 90.9,
-            type: "scene",
-            text: {
-              ID: "Kembali ke Pelataran Utama",
-              EN: "Return to Main Courtyard",
-            },
-            sceneId: "halaman_utama",
-          },
-        ],
-      },
-    },
-    mapsUrl: "https://maps.app.goo.gl/mU85gP1Mh4HjBSVt7",
-    model3dImage: "/bckodeon2.png",
-    infoParagraphs: {
-      ID: [
-        "Tur Virtual 360° ini dirancang menggunakan teknologi panorami imersif yang memungkinkan Anda menjelajahi lorong, serambi suci, dan area luar Vihara Widhi Sakti secara leluasa.",
-        "Gunakan fitur Hotspot Interaktif (ikon lingkaran pada layar) untuk berpindah area ruangan maupun membaca deskripsi edukasi mengenai artefak bersejarah.",
-      ],
-      EN: [
-        "This 360° Virtual Tour utilizes immersive panoramic technology allowing you to navigate halls, sacred porches, and outer areas of Vihara Widhi Sakti freely.",
-        "Utilize Interactive Hotspots (circle icons on screen) to switch rooms or read educational descriptions regarding historic artifacts.",
-      ],
-    },
+interface HotspotItem {
+  pitch: number;
+  yaw: number;
+  type: "scene" | "info";
+  text: { ID: string; EN: string };
+  description?: { ID: string; EN: string };
+  sceneId?: string;
+}
+
+interface SceneItem {
+  id: string;
+  title: { ID: string; EN: string };
+  image: string;
+  pitch: number;
+  yaw: number;
+  hfov: number;
+  hotSpots: HotspotItem[];
+}
+
+interface Tour360Data {
+  slug: string;
+  name: string;
+  defaultSceneId: string;
+  scenes: SceneItem[];
+  mapsUrl: string;
+  hasModel3d: boolean;
+  model3dImage: string;
+  paragraphsLeft: string[];
+  paragraphsRight: string[];
+}
+
+const uiText = {
+  ID: {
+    topPill: "TUR VIRTUAL 360°",
+    heroTitleLine1: "Jelajahi Sudut Bersejarah Pecinan",
+    heroTitleLine2: "Sukabumi dalam Tampilan 360°",
+    heroSubtitle:
+      "Rasakan suasana otentik kawasan Odeon secara nyata dari berbagai sudut, mulai dari kemegahan klenteng bersejarah hingga deretan kuliner legendaris langsung dari perangkat Anda.",
+    viewMap: "Lihat Peta",
+    currentLocation: "LOKASI SEKARANG",
+    hideUi: "Sembunyikan UI",
+    showUi: "Tampilkan UI",
+    helpTitle: "Panduan Navigasi 360°",
+    helpItems: [
+      "Geser layar (drag) untuk memutar pandangan 360° ke segala arah.",
+      "Klik thumbnail ruangan di kiri bawah atau ikon panah di panorama untuk berpindah ruangan/lantai.",
+      "Gunakan tombol + / - atau scroll mouse untuk memperbesar dan memperkecil tampilan.",
+    ],
+    destCardTitle: "DESTINASI WISATA",
+    destCardDesc: "Eksplorasi seluruh sudut destinasi dari perangkat kamu.",
+    destCardBtn: "Mulai Tur Sekarang",
+    model3dTitle: "LIHAT MODEL 3D",
+    model3dDesc: "Lihat detail arsitektur bangunan melalui model 3D interaktif.",
+    model3dBtn: "Lihat Detail 3D",
+    bottomEyebrow: "EKSPLORASI RUANG & TUR VIRTUAL 360°",
+    bottomTitleLine1: "Jelajahi Setiap Sudut Ruang dalam Panorama",
+    bottomTitleLine2: "360 Derajat",
   },
-  "museum-tionghoa-sukabumi": {
-    title: "Museum Tionghoa Sukabumi",
-    badgeTag: {
-      ID: "Live Tour 360°: Museum Tionghoa",
-      EN: "Live Tour 360°: Museum Tionghoa",
-    },
-    defaultScene: "lantai_1",
-    scenes: {
-      lantai_1: {
-        title: {
-          ID: "Lantai 1: Ruang Pameran Utama",
-          EN: "1st Floor: Main Exhibition Hall",
-        },
-        image: "/360/Museum1.jpg",
-        pitch: 0,
-        yaw: 0,
-        hfov: 110,
-        hotSpots: [
-          {
-            pitch: 10.25,
-            yaw: -87.8,
-            type: "scene",
-            text: {
-              ID: "Naik Tangga ke Lantai 2 (Koleksi Arsip Kuno)",
-              EN: "Go Upstairs to 2nd Floor (Ancient Archives)",
-            },
-            sceneId: "lantai_2",
-          },
-          {
-            pitch: -23.3,
-            yaw: 36,
-            type: "info",
-            text: {
-              ID: "Mesin Jahit Tua",
-              EN: "Old Sewing Machine",
-            },
-          },
-          {
-            pitch: 9,
-            yaw: 94.86,
-            type: "info",
-            text: {
-              ID: "Lukisan apa nih?",
-              EN: "What the f*** is this?",
-            },
-          },
-        ],
-      },
-      lantai_2: {
-        title: {
-          ID: "Lantai 2: Galeri Dokumen & Pakaian Adat",
-          EN: "2nd Floor: Document Gallery & Costumes",
-        },
-        image: "/360/Museum2.jpg", // Sampel panorama 3
-        pitch: 0,
-        yaw: 0,
-        hfov: 100,
-        hotSpots: [
-          {
-            pitch: -54.1,
-            yaw: -0.36,
-            type: "scene",
-            text: {
-              ID: "Turun Tangga ke Lantai 1",
-              EN: "Go Downstairs to 1st Floor",
-            },
-            sceneId: "lantai_1",
-          },
-        ],
-      },
-    },
-    mapsUrl: "https://maps.app.goo.gl/EcwLpaoG9jtL3PKR8",
-    model3dImage: "/bckodeon.png",
-    infoParagraphs: {
-      ID: [
-        "Nikmati pengalaman menjelajahi tiap lantai Museum Tionghoa Sukabumi secara virtual. Klik indikator penunjuk arah di area tangga untuk berpindah lantai pameran.",
-        "Setiap titik informasi menyediakan wawasan mendalam tentang artefak budaya Sunda-Tionghoa yang tersimpan rapat di museum.",
-      ],
-      EN: [
-        "Enjoy exploring each floor of Museum Tionghoa Sukabumi virtually. Click directional indicators near staircases to switch exhibition floors.",
-        "Each info point provides deep insights into Sundanese-Chinese cultural artifacts preserved in the museum.",
-      ],
-    },
-  },
-  "odeon-kopitiam": {
-    title: "Odeon Kopitiam",
-    badgeTag: {
-      ID: "Live Tour 360°: Odeon Kopitiam",
-      EN: "Live Tour 360°: Odeon Kopitiam",
-    },
-    defaultScene: "depan_kedai",
-    scenes: {
-      depan_kedai: {
-        title: {
-          ID: "Serambi Depan Kedai",
-          EN: "Front Porch Cafe",
-        },
-        image: "/360/Kopi.jpg",
-        pitch: 0,
-        yaw: 0,
-        hfov: 110,
-        hotSpots: [
-          {
-            pitch: -11.9,
-            yaw: -127.42,
-            type: "scene",
-            text: {
-              ID: "Masuk ke Area dapur ah",
-              EN: "Enter Kitchen Area",
-            },
-            sceneId: "ruang_dalam",
-          },
-        ],
-      },
-      ruang_dalam: {
-        title: {
-          ID: "Ruang Dalam & Meja Marmer Classic",
-          EN: "Interior Hall & Classic Marble Tables",
-        },
-        image: "/360/Kopi2.jpg",
-        pitch: 0,
-        yaw: 0,
-        hfov: 100,
-        hotSpots: [
-          {
-            pitch: -12.1,
-            yaw: 93.4,
-            type: "scene",
-            text: {
-              ID: "Keluar ah, panas bet disini",
-              EN: "Exit kitchen, so hott bro",
-            },
-            sceneId: "depan_kedai",
-          },
-          {
-            pitch: 32.26,
-            yaw: -104.5,
-            type: "info",
-            text: {
-              ID: "Gg bang, teh nya melayang",
-              EN: "What the f*** ?",
-            },
-          },
-          {
-            pitch: -8.47,
-            yaw: -95.57,
-            type: "info",
-            text: {
-              ID: "serius amat bang?",
-              EN: "Are u Hungry?",
-            },
-          },
-          {
-            pitch: -27.79,
-            yaw: 68,
-            type: "info",
-            text: {
-              ID: "awas tumpah bang",
-              EN: "be carefull bro, its mie ayam, the best food in the world",
-            },
-          },
-        ],
-      },
-    },
-    mapsUrl: "https://maps.app.goo.gl/2ueuSEwr7mZLrY1q6",
-    model3dImage: "/bckodeon2.png",
-    infoParagraphs: {
-      ID: [
-        "Jelajahi kehangatan suasana kedai kopi tempo dulu secara 360 derajat. Anda dapat masuk dari area serambi depan menuju meja marmer klasik di dalam kedai.",
-      ],
-      EN: [
-        "Explore the cozy ambiance of a vintage coffee shop in 360 degrees. Navigate from the front porch to classic interior marble tables.",
-      ],
-    },
+  EN: {
+    topPill: "360° VIRTUAL TOUR",
+    heroTitleLine1: "Explore Historic Corners of Sukabumi",
+    heroTitleLine2: "Chinatown in 360° View",
+    heroSubtitle:
+      "Experience the authentic atmosphere of the Odeon area vividly from every angle, from historic temples to legendary culinary spots right from your device.",
+    viewMap: "View Map",
+    currentLocation: "CURRENT LOCATION",
+    hideUi: "Hide UI",
+    showUi: "Show UI",
+    helpTitle: "360° Navigation Guide",
+    helpItems: [
+      "Drag the screen to rotate your 360° view in any direction.",
+      "Click room thumbnails at the bottom-left or hotspot arrows to switch rooms/floors.",
+      "Use + / - controls or mouse wheel to zoom in and out.",
+    ],
+    destCardTitle: "TOURIST DESTINATIONS",
+    destCardDesc: "Explore every corner of the destinations from your device.",
+    destCardBtn: "Start Tour Now",
+    model3dTitle: "VIEW 3D MODEL",
+    model3dDesc: "View detailed building architecture through interactive 3D models.",
+    model3dBtn: "View 3D Details",
+    bottomEyebrow: "SPACE EXPLORATION & 360° VIRTUAL TOUR",
+    bottomTitleLine1: "Explore Every Corner of the Space in",
+    bottomTitleLine2: "360-Degree Panorama",
   },
 };
+
+function getDefaultDescription(name: string, lang: "ID" | "EN"): string[] {
+  if (lang === "EN") {
+    return [
+      `This interactive 360° virtual tour allows you to explore ${name} freely as if you were standing right on location. Pan 360° horizontally and 180° vertically to observe architectural details from every angle.`,
+      "Tilt the camera upward to admire traditional roof ornaments and antique wooden ceilings, or look downward to inspect historic stone flooring and spatial layouts.",
+      "Use the visual zoom controls to closely inspect intricate wood carvings, historical plaques, and traditional craftsmanship.",
+      "Wall ornaments and heritage artifacts can now be inspected clearly without physical barriers, creating an immersive cultural appreciation experience.",
+    ];
+  }
+  return [
+    `Tur virtual interaktif 360° ini memungkinkan Anda menjelajahi kawasan cagar budaya Odeon dan ${name} secara leluasa layaknya berada langsung di lokasi. Anda dapat mengarahkan pandangan 360° horizontal serta 180° vertikal, mengamati ruang utama hingga serambi dari segala sudut pandang yang diinginkan.`,
+    "Arahkan pandangan kamera ke atas untuk menatap kemegahan ornamen atap dan langit-langit berukir kayu antik khas arsitektur bersejarah, atau arahkan ke bawah untuk menyaksikan detail lantai dan tata ruang autentik. Pengalaman ini memberi kebebasan penuh dalam memahami keagungan arsitektur bangunan bersejarah ini.",
+    "Gunakan fitur perbesaran visual sedekat mungkin untuk mengamati detail keindahan ukiran kayu antik, ornamen pilar, prasasti bersejarah, dan sambungan konstruksi tradisional yang menjadi mahakarya masa lampau.",
+    "Banyak ornamen dinding dan koleksi benda bersejarah yang kini dapat Anda inspeksi secara jelas dan tajam tanpa batasan fisik. Setiap tekstur material, warna alami, dan lekukan arsitektur tersaji nyata untuk memberi pengalaman apresiasi warisan budaya yang mendalam dan berkesan.",
+  ];
+}
 
 export default function Tour360DetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const resolvedParams = use(params);
-  const id = resolvedParams?.id;
+  const { id } = use(params);
   const { language } = useLanguage();
+  const lang = (language === "EN" ? "EN" : "ID") as "ID" | "EN";
+  const t = uiText[lang];
 
-  const data = tour360DetailData[id];
-  const lang = (language as "ID" | "EN") || "ID";
+  const supabase = useMemo(() => createClient(), []);
+  const [data, setData] = useState<Tour360Data | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFoundState, setNotFoundState] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
 
   const [currentSceneId, setCurrentSceneId] = useState<string>("");
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hideUi, setHideUi] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [zoomPercent, setZoomPercent] = useState(100);
+  const [activeInfoSpot, setActiveInfoSpot] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
 
-  // Inisialisasi Script CSS & JS Pannellum
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
+
+  // 1. Fetch data atraksi + scenes + hotspots dari Supabase
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadTourData = async () => {
+      const decodedId = decodeURIComponent(id);
+
+      let { data: row, error } = await supabase
+        .from("attractions")
+        .select("*, scenes(*)")
+        .eq("slug", decodedId)
+        .maybeSingle();
+
+      if (!row && !error) {
+        const resById = await supabase
+          .from("attractions")
+          .select("*, scenes(*)")
+          .eq("id", decodedId)
+          .maybeSingle();
+        row = resById.data;
+        error = resById.error;
+      }
+
+      if (!isMounted) return;
+
+      if (error) {
+        console.error("Supabase 360 Error:", error);
+        setErrorDetail(`Gagal memuat data dari Supabase: ${error.message}`);
+        setLoading(false);
+        return;
+      }
+
+      if (!row) {
+        setNotFoundState(true);
+        setLoading(false);
+        return;
+      }
+
+      const rawScenes = Array.isArray(row.scenes) ? row.scenes : [];
+      const sortedScenes = [...rawScenes].sort((a: any, b: any) => {
+        if (a.is_default && !b.is_default) return -1;
+        if (!a.is_default && b.is_default) return 1;
+        return (a.order_index ?? 0) - (b.order_index ?? 0);
+      });
+
+      const scenesWithPanorama = sortedScenes.filter((sc: any) =>
+        Boolean(sc.panorama_url)
+      );
+
+      if (scenesWithPanorama.length === 0) {
+        setErrorDetail(
+          `Destinasi "${row.name_id}" ditemukan, tetapi belum memiliki foto panorama 360° (tabel scenes kosong).`
+        );
+        setLoading(false);
+        return;
+      }
+
+      // Ambil hotspots dari tabel 'hotspots' secara terpisah (aman jika tabel tidak ada)
+      const sceneIds = scenesWithPanorama.map((sc: any) => sc.id).filter(Boolean);
+      let hotspotsByScene: Record<string, any[]> = {};
+
+      if (sceneIds.length > 0) {
+        const { data: hsRows } = await supabase
+          .from("hotspots")
+          .select("*")
+          .in("scene_id", sceneIds);
+
+        if (Array.isArray(hsRows)) {
+          hsRows.forEach((hs: any) => {
+            const key = String(hs.scene_id);
+            if (!hotspotsByScene[key]) hotspotsByScene[key] = [];
+            hotspotsByScene[key].push(hs);
+          });
+        }
+      }
+
+      const validScenes: SceneItem[] = scenesWithPanorama.map(
+        (sc: any, idx: number) => {
+          const rawHotspots = Array.isArray(sc.hotspots)
+            ? sc.hotspots
+            : hotspotsByScene[String(sc.id)] || [];
+
+          return {
+            id: String(sc.id || `scene_${idx + 1}`),
+            title: {
+              ID: sc.title_id || `Ruangan ${idx + 1}`,
+              EN: sc.title_en || sc.title_id || `Room ${idx + 1}`,
+            },
+            image: sc.panorama_url,
+            pitch: Number(sc.initial_pitch) || 0,
+            yaw: Number(sc.initial_yaw) || 0,
+            hfov: 110,
+            hotSpots: rawHotspots.map((hs: any) => ({
+              pitch: Number(hs.pitch) || 0,
+              yaw: Number(hs.yaw) || 0,
+              type: hs.type === "scene" ? "scene" : "info",
+              text: {
+                ID: hs.text_id || hs.title_id || "Info",
+                EN: hs.text_en || hs.text_id || hs.title_en || "Info",
+              },
+              description:
+                hs.description_id || hs.description_en
+                  ? {
+                      ID: hs.description_id || "",
+                      EN: hs.description_en || hs.description_id || "",
+                    }
+                  : undefined,
+              sceneId: hs.target_scene_id
+                ? String(hs.target_scene_id)
+                : hs.sceneId
+                ? String(hs.sceneId)
+                : undefined,
+            })),
+          };
+        }
+      );
+
+      const displayName = lang === "EN" ? row.name_en || row.name_id : row.name_id;
+      const customTourDesc =
+        lang === "EN"
+          ? row.tour_360_description_en || row.tour_360_description_id
+          : row.tour_360_description_id;
+
+      const parsedParagraphs = String(customTourDesc || "")
+        .split(/\n+/)
+        .map((p: string) => p.trim())
+        .filter(Boolean);
+
+      const finalParagraphs =
+        parsedParagraphs.length > 0
+          ? parsedParagraphs
+          : getDefaultDescription(displayName, lang);
+
+      const midPoint = Math.ceil(finalParagraphs.length / 2);
+
+      setData({
+        slug: row.slug || id,
+        name: displayName,
+        defaultSceneId: validScenes[0].id,
+        scenes: validScenes,
+        mapsUrl:
+          row.gmaps_url ||
+          `https://www.google.com/maps/search/?api=1&query=${row.lat},${row.lng}`,
+        hasModel3d: Boolean(row.model_3d_url),
+        model3dImage: row.thumbnail_url || "/bckodeon2.png",
+        paragraphsLeft: finalParagraphs.slice(0, midPoint),
+        paragraphsRight: finalParagraphs.slice(midPoint),
+      });
+
+      setLoading(false);
+    };
+
+    loadTourData();
+    return () => {
+      isMounted = false;
+    };
+  }, [id, lang, supabase]);
+
+  // 2. Inisialisasi Pannellum Viewer
   useEffect(() => {
     if (!data) return;
 
-    setCurrentSceneId(data.defaultScene);
+    setCurrentSceneId(data.defaultSceneId);
+    setActiveInfoSpot(null);
+    setZoomPercent(100);
 
     const cssUrl = "https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css";
     const jsUrl = "https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js";
@@ -349,32 +342,174 @@ export default function Tour360DetailPage({
       document.head.appendChild(link);
     }
 
+    const initViewer = (initialSceneId: string) => {
+      if (!window.pannellum || !document.getElementById("panorama-container")) return;
+
+      const pannellumScenes: Record<string, any> = {};
+      data.scenes.forEach((sc) => {
+        pannellumScenes[sc.id] = {
+          type: "equirectangular",
+          panorama: sc.image,
+          pitch: sc.pitch,
+          yaw: sc.yaw,
+          hfov: sc.hfov,
+          hotSpots: sc.hotSpots.map((hs) => {
+            const spot: any = {
+              pitch: hs.pitch,
+              yaw: hs.yaw,
+              type: hs.type,
+              text: hs.text[lang],
+              sceneId: hs.sceneId,
+            };
+
+            if (hs.type === "info" && hs.description?.[lang]) {
+              spot.createTooltipFunc = (hotSpotDiv: HTMLElement) => {
+                hotSpotDiv.classList.add("custom-info-hotspot");
+                hotSpotDiv.style.cursor = "pointer";
+
+                // Label hover singkat di atas ikon (seperti bawaan Pannellum)
+                const hoverLabel = document.createElement("span");
+                hoverLabel.textContent = hs.text[lang];
+                hoverLabel.className =
+                  "hotspot-hover-label pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1.5 rounded-lg bg-black/85 text-white text-xs font-semibold whitespace-nowrap shadow-lg opacity-0 transition-opacity duration-200";
+                hotSpotDiv.appendChild(hoverLabel);
+
+                // Kartu detail di samping kanan ikon saat diklik
+                const card = document.createElement("div");
+                card.className =
+                  "hotspot-detail-card hidden absolute left-full top-1/2 -translate-y-1/2 ml-3 w-64 sm:w-72 max-h-60 overflow-y-auto bg-black/90 text-white backdrop-blur-md border border-[#FFD08A]/50 rounded-2xl p-3.5 shadow-2xl z-40 text-left cursor-default";
+                card.style.whiteSpace = "normal";
+                card.style.overflowWrap = "anywhere";
+                card.style.wordBreak = "break-word";
+
+                const header = document.createElement("div");
+                header.className =
+                  "flex items-start justify-between gap-2 mb-1.5";
+
+                const titleEl = document.createElement("h4");
+                titleEl.textContent = hs.text[lang];
+                titleEl.className =
+                  "font-serif font-bold text-sm text-[#FFD08A] leading-snug";
+
+                const closeBtn = document.createElement("button");
+                closeBtn.type = "button";
+                closeBtn.innerHTML = "✕";
+                closeBtn.className =
+                  "text-stone-400 hover:text-white text-xs font-bold leading-none px-1 py-0.5 shrink-0";
+
+                const descEl = document.createElement("p");
+                descEl.textContent = hs.description![lang];
+                descEl.className =
+                  "text-xs text-stone-200 leading-relaxed whitespace-pre-line";
+
+                header.appendChild(titleEl);
+                header.appendChild(closeBtn);
+                card.appendChild(header);
+                card.appendChild(descEl);
+                hotSpotDiv.appendChild(card);
+
+                // Hover menampilkan judul singkat hanya jika kartu detail sedang tertutup
+                hotSpotDiv.addEventListener("mouseenter", () => {
+                  if (card.classList.contains("hidden")) {
+                    hoverLabel.classList.remove("opacity-0");
+                  }
+                });
+                hotSpotDiv.addEventListener("mouseleave", () => {
+                  hoverLabel.classList.add("opacity-0");
+                });
+
+                // Cegah klik di dalam kartu menutup atau menggeser kamera
+                card.addEventListener("mousedown", (e) => e.stopPropagation());
+                card.addEventListener("click", (e) => e.stopPropagation());
+
+                closeBtn.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  card.classList.add("hidden");
+                });
+
+                // Klik ikon untuk buka/tutup kartu tepat di sampingnya
+                hotSpotDiv.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  const isHidden = card.classList.contains("hidden");
+
+                  // Tutup kartu info lain yang sedang terbuka
+                  document
+                    .querySelectorAll(".hotspot-detail-card")
+                    .forEach((el) => el.classList.add("hidden"));
+
+                  if (isHidden) {
+                    hoverLabel.classList.add("opacity-0");
+                    card.classList.remove("hidden");
+
+                    // Jika mepet tepi kanan container, otomatis pindah ke sebelah kiri ikon
+                    const container = document.getElementById("panorama-container");
+                    if (container) {
+                      const containerRect = container.getBoundingClientRect();
+                      const cardRect = card.getBoundingClientRect();
+                      if (cardRect.right > containerRect.right - 12) {
+                        card.classList.remove("left-full", "ml-3");
+                        card.classList.add("right-full", "mr-3");
+                      } else {
+                        card.classList.remove("right-full", "mr-3");
+                        card.classList.add("left-full", "ml-3");
+                      }
+                    }
+                  }
+                });
+              };
+            }
+
+            return spot;
+          }),
+        };
+      });
+
+      if (viewerRef.current?.destroy) {
+        try {
+          viewerRef.current.destroy();
+        } catch {}
+      }
+
+      viewerRef.current = window.pannellum.viewer("panorama-container", {
+        default: {
+          firstScene: initialSceneId,
+          sceneFadeDuration: 900,
+          autoLoad: true,
+          showControls: false,
+        },
+        scenes: pannellumScenes,
+      });
+
+      viewerRef.current.on("scenechange", (newSceneId: string) => {
+        setCurrentSceneId(newSceneId);
+        setActiveInfoSpot(null);
+        setZoomPercent(100);
+      });
+
+      viewerRef.current.on("zoomchange", (newHfov: number) => {
+        const pct = Math.round((110 / Number(newHfov || 110)) * 100);
+        setZoomPercent(Math.max(50, Math.min(250, pct)));
+      });
+    };
+
     if (window.pannellum) {
-      initViewer(data.defaultScene);
+      initViewer(data.defaultSceneId);
     } else {
       let script = document.querySelector(`script[src="${jsUrl}"]`) as HTMLScriptElement;
       if (!script) {
         script = document.createElement("script");
         script.src = jsUrl;
-        script.onload = () => {
-          initViewer(data.defaultScene);
-        };
+        script.onload = () => initViewer(data.defaultSceneId);
         document.head.appendChild(script);
       } else {
-        const handleLoad = () => initViewer(data.defaultScene);
-        script.addEventListener("load", handleLoad);
+        script.addEventListener("load", () => initViewer(data.defaultSceneId));
       }
     }
 
     const triggerResize = () => {
-      if (viewerRef.current && typeof viewerRef.current.resize === "function") {
-        try {
-          viewerRef.current.resize();
-        } catch (e) {
-          // ignore
-        }
-      }
-      window.dispatchEvent(new Event("resize"));
+      try {
+        viewerRef.current?.resize?.();
+      } catch {}
     };
 
     const handleFullscreenChange = () => {
@@ -385,102 +520,98 @@ export default function Tour360DetailPage({
         (document as any).msFullscreenElement
       );
       setIsFullscreen(isFs);
-
       triggerResize();
-      requestAnimationFrame(triggerResize);
-      setTimeout(triggerResize, 50);
-      setTimeout(triggerResize, 150);
-      setTimeout(triggerResize, 300);
-      setTimeout(triggerResize, 500);
+      setTimeout(triggerResize, 120);
+      setTimeout(triggerResize, 350);
     };
 
     document.addEventListener("fullscreenchange", handleFullscreenChange);
     document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
-    document.addEventListener("mozfullscreenchange", handleFullscreenChange);
-    document.addEventListener("MSFullscreenChange", handleFullscreenChange);
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined" && containerRef.current) {
-      resizeObserver = new ResizeObserver(() => {
-        triggerResize();
-      });
+      resizeObserver = new ResizeObserver(triggerResize);
       resizeObserver.observe(containerRef.current);
     }
 
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
       document.removeEventListener("webkitfullscreenchange", handleFullscreenChange);
-      document.removeEventListener("mozfullscreenchange", handleFullscreenChange);
-      document.removeEventListener("MSFullscreenChange", handleFullscreenChange);
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-      }
-      if (viewerRef.current && typeof viewerRef.current.destroy === "function") {
+      resizeObserver?.disconnect();
+      if (viewerRef.current?.destroy) {
         try {
           viewerRef.current.destroy();
-        } catch (e) {
-          // ignore
-        }
+        } catch {}
         viewerRef.current = null;
       }
     };
-  }, [data]);
+  }, [data, lang]);
 
-  if (!data) {
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#FAF8F5] dark:bg-[#12100E] pt-28 pb-24 px-4 flex items-center justify-center">
+        <p className="text-sm text-stone-500 dark:text-stone-400">
+          Memuat tur virtual 360°...
+        </p>
+      </main>
+    );
+  }
+
+  if (notFoundState || !data) {
     notFound();
   }
 
-  // Fungsi Inisialisasi Pannellum Viewer Multi-Scene
-  const initViewer = (initialSceneId: string) => {
-    if (!window.pannellum || !document.getElementById("panorama-container")) return;
+  const activeScene =
+    data.scenes.find((s) => s.id === currentSceneId) || data.scenes[0];
+  const currentIndex = data.scenes.findIndex((s) => s.id === activeScene.id);
 
-    // Transformasi data scenes untuk Pannellum format
-    const pannellumScenes: Record<string, any> = {};
-
-    Object.entries(data.scenes).forEach(([sId, sData]) => {
-      pannellumScenes[sId] = {
-        type: "equirectangular",
-        panorama: sData.image,
-        pitch: sData.pitch || 0,
-        yaw: sData.yaw || 0,
-        hfov: sData.hfov || 110,
-        hotSpots: (sData.hotSpots || []).map((hs) => ({
-          pitch: hs.pitch,
-          yaw: hs.yaw,
-          type: hs.type,
-          text: hs.text[lang],
-          sceneId: hs.sceneId,
-        })),
-      };
-    });
-
-    viewerRef.current = window.pannellum.viewer("panorama-container", {
-      default: {
-        firstScene: initialSceneId,
-        sceneFadeDuration: 1000,
-        autoLoad: true,
-        showControls: false, // Menyembunyikan kontrol bawaan agar menggunakan custom UI kita
-      },
-      scenes: pannellumScenes,
-    });
-
-    viewerRef.current.on("scenechange", (newSceneId: string) => {
-      setCurrentSceneId(newSceneId);
-    });
-  };
-
-  // Switch Ruangan via Dropdown / Button
-  const handleSwitchScene = (sId: string) => {
-    if (viewerRef.current && typeof viewerRef.current.loadScene === "function") {
-      viewerRef.current.loadScene(sId);
-      setCurrentSceneId(sId);
+  const handleSwitchScene = (targetId: string) => {
+    if (viewerRef.current?.loadScene) {
+      viewerRef.current.loadScene(targetId);
+      setCurrentSceneId(targetId);
+      setActiveInfoSpot(null);
+      setZoomPercent(100);
     }
   };
 
-  // Toggle Fullscreen Container
+  const handlePrevScene = () => {
+    if (data.scenes.length <= 1) return;
+    const prevIdx = (currentIndex - 1 + data.scenes.length) % data.scenes.length;
+    handleSwitchScene(data.scenes[prevIdx].id);
+  };
+
+  const handleNextScene = () => {
+    if (data.scenes.length <= 1) return;
+    const nextIdx = (currentIndex + 1) % data.scenes.length;
+    handleSwitchScene(data.scenes[nextIdx].id);
+  };
+
+  const handleZoomIn = () => {
+    if (!viewerRef.current) return;
+    const currentHfov = viewerRef.current.getHfov?.() || 110;
+    const nextHfov = Math.max(45, currentHfov - 15);
+    viewerRef.current.setHfov?.(nextHfov);
+    setZoomPercent(Math.round((110 / nextHfov) * 100));
+  };
+
+  const handleZoomOut = () => {
+    if (!viewerRef.current) return;
+    const currentHfov = viewerRef.current.getHfov?.() || 110;
+    const nextHfov = Math.min(120, currentHfov + 15);
+    viewerRef.current.setHfov?.(nextHfov);
+    setZoomPercent(Math.round((110 / nextHfov) * 100));
+  };
+
+  const handleResetCamera = () => {
+    if (!viewerRef.current) return;
+    viewerRef.current.setPitch?.(activeScene.pitch || 0);
+    viewerRef.current.setYaw?.(activeScene.yaw || 0);
+    viewerRef.current.setHfov?.(110);
+    setZoomPercent(100);
+  };
+
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
-
     const doc = document as any;
     const elem = containerRef.current as any;
 
@@ -490,287 +621,405 @@ export default function Tour360DetailPage({
       !doc.mozFullScreenElement &&
       !doc.msFullscreenElement
     ) {
-      if (elem.requestFullscreen) {
-        elem.requestFullscreen();
-      } else if (elem.webkitRequestFullscreen) {
-        elem.webkitRequestFullscreen();
-      } else if (elem.mozRequestFullScreen) {
-        elem.mozRequestFullScreen();
-      } else if (elem.msRequestFullscreen) {
-        elem.msRequestFullscreen();
-      }
+      elem.requestFullscreen?.() ||
+        elem.webkitRequestFullscreen?.() ||
+        elem.mozRequestFullScreen?.();
     } else {
-      if (document.exitFullscreen) {
-        document.exitFullscreen();
-      } else if (doc.webkitExitFullscreen) {
-        doc.webkitExitFullscreen();
-      } else if (doc.mozCancelFullScreen) {
-        doc.mozCancelFullScreen();
-      } else if (doc.msExitFullscreen) {
-        doc.msExitFullscreen();
-      }
+      document.exitFullscreen?.() ||
+        doc.webkitExitFullscreen?.() ||
+        doc.mozCancelFullScreen?.();
     }
   };
 
   return (
-    <main className="min-h-screen bg-[#FAF8F5] dark:bg-[#1C1917] pt-28 pb-24 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-6xl mx-auto space-y-12">
-
-        {/* HEADER JUDUL */}
-        <section className="text-center max-w-3xl mx-auto space-y-3">
+    <main className="min-h-screen bg-[#FAF8F5] dark:bg-[#12100E] pt-28 pb-24 px-4 sm:px-6 lg:px-8 transition-colors">
+      <div className="max-w-[940px] mx-auto space-y-12">
+        {/* 1. HEADER STATIS SESUAI FIGMA */}
+        <section className="text-center max-w-3xl mx-auto space-y-3.5">
           <FadeIn direction="down" delay={0.1}>
-            <span className="inline-block text-xs uppercase tracking-widest text-[#580A14] dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/80 border border-amber-200/80 dark:border-amber-800/60 font-bold px-4 py-1.5 rounded-full shadow-sm">
-              TUR VIRTUAL 360° IMERSIF
+            <span className="inline-block text-[10px] sm:text-xs uppercase tracking-[0.18em] text-[#79571D] dark:text-[#FFD08A] bg-[#FFF8EB] dark:bg-[#231C14] border border-[#F3D7A4] dark:border-[#FFD08A]/30 font-bold px-4 py-1.5 rounded-full">
+              {t.topPill}
             </span>
           </FadeIn>
 
           <FadeIn direction="up" delay={0.15}>
-            <h1 className="font-serif text-3xl sm:text-5xl font-bold text-stone-900 dark:text-stone-100 leading-tight">
-              {data.title}
+            <h1 className="font-serif text-3xl sm:text-[42px] font-bold text-[#1F1B18] dark:text-[#EBE0DB] leading-[1.15]">
+              {t.heroTitleLine1}
+              <br />
+              {t.heroTitleLine2}
             </h1>
           </FadeIn>
 
           <FadeIn direction="up" delay={0.2}>
             <p className="text-stone-600 dark:text-stone-400 text-xs sm:text-sm leading-relaxed max-w-2xl mx-auto">
-              {lang === "ID"
-                ? "Jelajahi setiap sudut ruangan dan fasilitas cagar budaya secara interaktif dari perangkat Anda."
-                : "Explore every corner of the room and heritage facilities interactively from your device."}
+              {t.heroSubtitle}
             </p>
           </FadeIn>
         </section>
 
-        {/* CONTAINER PANORAMA 360° */}
+        {/* 2. TOMBOL LIHAT PETA + PANORAMA VIEWER 360° */}
         <FadeIn direction="up" delay={0.25}>
           <div className="space-y-3">
-
-            {/* BUTTON LIHAT PETA */}
-            <div className="flex items-center justify-between px-1">
+            {/* BUTTON LIHAT PETA -> LINK GOOGLE MAPS */}
+            <div className="flex items-center justify-start">
               <a
                 href={data.mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700 dark:text-stone-200 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 border border-stone-200 dark:border-stone-700 px-3.5 py-1.5 rounded-xl shadow-sm transition-colors"
+                className="inline-flex items-center gap-2 text-xs font-semibold text-[#1F1B18] dark:text-stone-200 bg-white dark:bg-[#1C1917] hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200/90 dark:border-white/15 px-3.5 py-2 rounded-lg shadow-xs transition-colors"
               >
-                <MapPin className="w-3.5 h-3.5 text-[#580A14] dark:text-amber-400" />
-                <span>{lang === "ID" ? "Lihat Peta" : "View Map"}</span>
+                <span>{t.viewMap}</span>
               </a>
             </div>
 
-            {/* BOX DISPLAY 360 CONTAINER */}
+            {/* BOX VIEWER 360° */}
             <div
               ref={containerRef}
-              className={`relative w-full rounded-3xl overflow-hidden border border-stone-300 dark:border-stone-800 shadow-xl bg-black ${isFullscreen ? "h-screen w-screen rounded-none" : "h-[420px] sm:h-[540px]"
-                }`}
+              className={`relative w-full rounded-2xl overflow-hidden border border-stone-300/80 dark:border-white/15 shadow-2xl bg-[#1A1918] ${
+                isFullscreen ? "h-screen w-screen rounded-none" : "h-[440px] sm:h-[540px]"
+              }`}
             >
-              {/* ELEMENT DIV TEMPAT PANNELLUM BISA DIMOUNT */}
+              {/* MOUNT POINT PANNELLUM */}
               <div id="panorama-container" className="w-full h-full" />
 
-              {/* OVERLAY BADGE (TOP-LEFT) */}
-              <div className="absolute top-4 left-4 sm:top-5 sm:left-5 pointer-events-none z-20">
-                <span className="bg-[#580A14]/90 backdrop-blur-md text-amber-200 text-[10px] sm:text-xs font-bold px-3.5 py-1.5 rounded-full border border-amber-800/60 shadow-md uppercase tracking-wider">
-                  {data.badgeTag[lang]}
-                </span>
-              </div>
-
-              {/* FLOATING ACTION FULLSCREEN (TOP-RIGHT) */}
-              <div className="absolute top-4 right-4 sm:top-5 sm:right-5 flex flex-col items-end gap-2.5 z-20">
+              {/* TOMBOL TAMPILKAN UI SAAT UI DISEMBUNYIKAN */}
+              {hideUi && (
                 <button
-                  onClick={toggleFullscreen}
-                  className="group flex items-center gap-2 bg-black/60 hover:bg-[#580A14] text-white p-2 sm:px-3 sm:py-2 rounded-full border border-white/20 backdrop-blur-md shadow-md transition-all"
+                  type="button"
+                  onClick={() => setHideUi(false)}
+                  className="absolute bottom-5 right-5 z-30 inline-flex items-center gap-2 bg-black/80 hover:bg-black text-white text-xs font-semibold px-4 py-2.5 rounded-full border border-white/20 backdrop-blur-md shadow-lg transition-all"
                 >
-                  <span className="text-[11px] font-semibold hidden sm:inline-block pl-1">
-                    {isFullscreen
-                      ? lang === "ID"
-                        ? "Keluar Layar Penuh"
-                        : "Exit Fullscreen"
-                      : lang === "ID"
-                        ? "Layar Penuh"
-                        : "Fullscreen"}
-                  </span>
-                  {isFullscreen ? (
-                    <Minimize2 className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <Maximize2 className="w-4 h-4 shrink-0" />
-                  )}
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>{t.showUi}</span>
                 </button>
-              </div>
+              )}
 
-              {/* FLOATING CONTROL BAR (BOTTOM-CENTER: PILIH RUANGAN/SCENE) */}
-              <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 w-[92%] sm:w-auto bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border border-stone-200/90 dark:border-stone-800 rounded-full px-4 py-2 shadow-2xl flex items-center justify-between sm:justify-center gap-3">
-                <span className="text-xs font-bold text-stone-700 dark:text-stone-300 shrink-0 hidden sm:inline-block">
-                  {lang === "ID" ? "Pilih Ruangan:" : "Select Room:"}
-                </span>
-
-                <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none">
-                  {Object.entries(data.scenes).map(([sId, sData]) => (
-                    <button
-                      key={sId}
-                      onClick={() => handleSwitchScene(sId)}
-                      className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all shrink-0 border ${currentSceneId === sId
-                        ? "bg-[#580A14] dark:bg-amber-600 text-white dark:text-stone-950 border-[#580A14] dark:border-amber-600 shadow-sm"
-                        : "bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700"
-                        }`}
-                    >
-                      {sData.title[lang]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </FadeIn>
-
-        {/* CONTAINER DESKRIPSI TEKNOLOGI TUR 360 */}
-        <FadeIn direction="up" delay={0.3}>
-          <div className="bg-white dark:bg-stone-900 rounded-3xl p-6 sm:p-12 border border-stone-200/90 dark:border-stone-800 shadow-sm space-y-8 max-w-5xl mx-auto">
-
-            <div className="text-center space-y-2 max-w-3xl mx-auto">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-amber-800 dark:text-amber-400 block">
-                PANDUAN NAVIGASI VIRTUAL
-              </span>
-              <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#580A14] dark:text-amber-500">
-                {lang === "ID"
-                  ? "Petunjuk Penjelajahan Tur Virtual 360°"
-                  : "360° Virtual Tour Navigation Guide"}
-              </h2>
-              <div className="w-16 h-1 bg-amber-500 mx-auto rounded-full mt-2" />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-xs sm:text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              <div className="space-y-4">
-                {data.infoParagraphs[lang].map((p, i) => (
-                  <p key={i}>{p}</p>
-                ))}
-              </div>
-              <div className="bg-stone-50 dark:bg-stone-800 p-5 rounded-2xl border border-stone-200 dark:border-stone-700 space-y-3">
-                <h3 className="font-serif font-bold text-stone-900 dark:text-stone-100 text-sm flex items-center gap-2">
-                  <Info className="w-4 h-4 text-[#580A14] dark:text-amber-400" />
-                  <span>{lang === "ID" ? "Petunjuk Ikon Hotspot" : "Hotspot Icon Guide"}</span>
-                </h3>
-                <ul className="space-y-2 text-xs text-stone-600 dark:text-stone-400">
-                  <li className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-                    <span>
-                      {lang === "ID"
-                        ? "Ikon Pintu / Panah: Berpindah ke ruangan atau lantai lain."
-                        : "Door / Arrow Icon: Move to another room or floor."}
-                    </span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-[#580A14] dark:bg-amber-400 shrink-0" />
-                    <span>
-                      {lang === "ID"
-                        ? "Ikon Informasi (i): Menampilkan penjelasan artefak bersejarah."
-                        : "Info Icon (i): Display historic artifact explanations."}
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-          </div>
-        </FadeIn>
-
-        {/* DUA CARD SEJAJAR (LIHAT MODEL 3D & ATRAKSI BUDAYA) */}
-        <FadeIn direction="up" delay={0.35}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl mx-auto">
-
-            {/* CARD 1: LIHAT MODEL 3D */}
-            <Link
-              href={`/atraksi/${id}/3d`}
-              className="group block bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm hover:shadow-lg hover:border-amber-400/80 dark:hover:border-amber-600/60 transition-all duration-300 space-y-4 p-5 flex flex-col justify-between h-full cursor-pointer"
-            >
-              <div className="space-y-4">
-                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800">
-                  <Image
-                    src={data.model3dImage}
-                    alt={data.title}
-                    fill
-                    sizes="(max-width: 768px) 100vw, 50vw"
-                    className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute inset-0 bg-[#580A14]/40 mix-blend-multiply" />
-                  <div className="absolute inset-0 bg-black/20" />
-
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="w-12 h-12 rounded-full bg-orange-500 text-white flex items-center justify-center shadow-lg border border-orange-400/60 backdrop-blur-sm animate-float group-hover:scale-110 transition-transform duration-300">
-                      <Box className="w-6 h-6 stroke-[2]" />
+              {/* SELURUH HUD OVERLAY (HILANG JIKA hideUi === true) */}
+              {!hideUi && (
+                <>
+                  {/* TOP-LEFT HUD: KOMPAS + LOKASI SEKARANG */}
+                  <div className="absolute top-4 left-4 sm:top-5 sm:left-6 z-20 flex items-center gap-3.5 pointer-events-none">
+                    <div className="relative w-10 h-10 rounded-full bg-black/55 border border-white/25 backdrop-blur-md flex items-center justify-center text-white shadow-md">
+                      <span className="absolute -top-1 text-[8px] font-bold text-[#FFD08A]">
+                        N
+                      </span>
+                      <Compass className="w-4 h-4 text-white/90" />
+                    </div>
+                    <div className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-stone-300 block">
+                        {t.currentLocation}
+                      </span>
+                      <p className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-white">
+                        {activeScene.title[lang]}
+                      </p>
                     </div>
                   </div>
-                </div>
 
-                <div className="space-y-1.5 px-1">
-                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
-                    {lang === "ID" ? "LIHAT MODEL 3D" : "VIEW 3D MODEL"}
-                  </h3>
-                  <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-                    {lang === "ID"
-                      ? "Lihat detail arsitektur bangunan melalui model 3D interaktif."
-                      : "View building architecture details through interactive 3D models."}
-                  </p>
-                </div>
-              </div>
+                  {/* TOP-RIGHT HUD: FULLSCREEN & BANTUAN (?) */}
+                  <div className="absolute top-4 right-4 sm:top-5 sm:right-6 z-20 flex flex-col gap-2.5">
+                    <button
+                      type="button"
+                      onClick={toggleFullscreen}
+                      title={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh"}
+                      className="w-9 h-9 rounded-full bg-black/60 hover:bg-[#3E030B] text-white border border-white/20 backdrop-blur-md flex items-center justify-center shadow-md transition-colors"
+                    >
+                      {isFullscreen ? (
+                        <Minimize2 className="w-4 h-4" />
+                      ) : (
+                        <Maximize2 className="w-4 h-4" />
+                      )}
+                    </button>
 
-              <div className="pt-2">
-                <div
-                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 group-hover:bg-[#580A14] group-hover:text-white dark:group-hover:bg-amber-600 dark:group-hover:text-stone-950 group-hover:border-[#580A14] dark:group-hover:border-amber-600 text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
-                >
-                  <span>{lang === "ID" ? "Lihat Detail 3D" : "View 3D Details"}</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </div>
-              </div>
-            </Link>
+                    <button
+                      type="button"
+                      onClick={() => setShowHelp((prev) => !prev)}
+                      title={t.helpTitle}
+                      className={`w-9 h-9 rounded-full border border-white/20 backdrop-blur-md flex items-center justify-center shadow-md transition-colors ${
+                        showHelp
+                          ? "bg-[#C59A3F] text-white"
+                          : "bg-black/60 hover:bg-[#3E030B] text-white"
+                      }`}
+                    >
+                      <HelpCircle className="w-4 h-4" />
+                    </button>
+                  </div>
 
-            {/* CARD 2: ATRAKSI BUDAYA */}
+                  {/* POPUP PANDUAN NAVIGASI (?) */}
+                  {showHelp && (
+                    <div className="absolute top-16 right-4 sm:right-6 z-30 w-72 sm:w-80 bg-black/90 text-white backdrop-blur-md border border-white/20 rounded-2xl p-4 shadow-2xl space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#FFD08A]">
+                          {t.helpTitle}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowHelp(false)}
+                          className="text-stone-400 hover:text-white"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <ul className="space-y-1.5 text-[11px] text-stone-200 leading-relaxed">
+                        {t.helpItems.map((item, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#FFD08A] mt-1.5 shrink-0" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* POPUP INFO HOTSPOT */}
+                  {activeInfoSpot && (
+                    <div className="absolute bottom-24 right-4 sm:right-6 z-30 w-72 sm:w-80 bg-black/90 text-white backdrop-blur-md border border-[#FFD08A]/40 rounded-2xl p-4 shadow-2xl space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="font-serif font-bold text-sm text-[#FFD08A]">
+                          {activeInfoSpot.title}
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => setActiveInfoSpot(null)}
+                          className="text-stone-400 hover:text-white"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <p className="text-xs text-stone-200 leading-relaxed">
+                        {activeInfoSpot.description}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* BOTTOM HUD: THUMBNAIL RUANGAN (KIRI) + CONTROL BAR (TENGAH) */}
+                  <div className="absolute bottom-4 left-4 right-4 sm:bottom-5 sm:left-6 sm:right-6 z-20 flex flex-col md:flex-row items-center md:items-end justify-between gap-3 pointer-events-none">
+                    {/* THUMBNAIL SCENE SELECTOR */}
+                    <div className="flex items-center gap-2.5 overflow-x-auto max-w-full pb-0.5 pointer-events-auto scrollbar-none">
+                      {data.scenes.map((sc) => {
+                        const isActive = sc.id === activeScene.id;
+                        return (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            onClick={() => handleSwitchScene(sc.id)}
+                            className={`relative w-20 h-14 sm:w-24 sm:h-16 rounded-xl overflow-hidden shrink-0 transition-all border-2 shadow-lg ${
+                              isActive
+                                ? "border-[#C59A3F] scale-[1.03]"
+                                : "border-white/25 opacity-80 hover:opacity-100"
+                            }`}
+                          >
+                            <Image
+                              src={sc.image}
+                              alt={sc.title[lang]}
+                              fill
+                              sizes="96px"
+                              className="object-cover object-center"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15" />
+                            <span className="relative z-10 flex items-center justify-center h-full px-1.5 text-center text-[9px] sm:text-[10px] font-bold uppercase tracking-wide text-white leading-tight drop-shadow">
+                              {sc.title[lang]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* CONTROL BAR TENGAH (ZOOM, PREV/RESET/NEXT, SEMBUNYIKAN UI) */}
+                    <div className="pointer-events-auto bg-black/80 backdrop-blur-md border border-white/15 text-white rounded-full px-3.5 py-2 shadow-2xl flex items-center gap-2.5 sm:gap-3 text-[11px] font-semibold shrink-0">
+                      {/* ZOOM OUT / PERCENT / ZOOM IN */}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleZoomOut}
+                          title="Zoom Out"
+                          className="p-1 text-stone-300 hover:text-white transition-colors"
+                        >
+                          <ZoomOut className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="min-w-[34px] text-center tabular-nums text-stone-100">
+                          {zoomPercent}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleZoomIn}
+                          title="Zoom In"
+                          className="p-1 text-stone-300 hover:text-white transition-colors"
+                        >
+                          <ZoomIn className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="h-3.5 w-[1px] bg-white/20" />
+
+                      {/* PREV SCENE / RESET CAMERA / NEXT SCENE */}
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={handlePrevScene}
+                          disabled={data.scenes.length <= 1}
+                          title="Ruangan Sebelumnya"
+                          className="p-1 text-stone-300 hover:text-white disabled:opacity-35 transition-colors"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleResetCamera}
+                          title="Reset Sudut Pandang"
+                          className="p-1 text-stone-300 hover:text-white transition-colors"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleNextScene}
+                          disabled={data.scenes.length <= 1}
+                          title="Ruangan Berikutnya"
+                          className="p-1 text-stone-300 hover:text-white disabled:opacity-35 transition-colors"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="h-3.5 w-[1px] bg-white/20" />
+
+                      {/* SEMBUNYIKAN UI */}
+                      <button
+                        type="button"
+                        onClick={() => setHideUi(true)}
+                        className="inline-flex items-center gap-1.5 text-stone-200 hover:text-white pr-1 transition-colors"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>{t.hideUi}</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </FadeIn>
+
+        {/* 3. DUA KARTU NAVIGASI SEJAJAR DI TENGAH */}
+        <FadeIn direction="up" delay={0.3}>
+          <div
+            className={`grid grid-cols-1 ${
+              data.hasModel3d ? "md:grid-cols-2 max-w-[540px]" : "max-w-[270px]"
+            } gap-6 mx-auto`}
+          >
+            {/* CARD 1: DESTINASI WISATA */}
             <Link
               href="/atraksi"
-              className="group block bg-[#FFFDF9] dark:bg-stone-900 rounded-2xl overflow-hidden border border-amber-200/80 dark:border-stone-800 shadow-sm hover:shadow-lg hover:border-amber-400/80 dark:hover:border-amber-600/60 transition-all duration-300 space-y-4 p-5 flex flex-col justify-between h-full cursor-pointer"
+              className="group block bg-white dark:bg-[#1C1917] rounded-2xl overflow-hidden border border-stone-200/90 dark:border-white/15 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between"
             >
-              <div className="space-y-4">
-                <div className="relative w-full h-52 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800">
+              <div>
+                <div className="relative w-full h-36 overflow-hidden bg-stone-200 dark:bg-stone-800">
                   <Image
                     src="/bckodeon.png"
-                    alt="Atraksi Budaya Odeon"
+                    alt={t.destCardTitle}
                     fill
-                    sizes="(max-width: 768px) 100vw, 50vw"
+                    sizes="280px"
                     className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
                   />
-                  <div className="absolute inset-0 bg-[#580A14]/35 mix-blend-multiply" />
                   <div className="absolute inset-0 bg-black/20" />
-
                   <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="w-12 h-12 rounded-full bg-orange-500 text-white flex items-center justify-center shadow-lg border border-orange-400/60 backdrop-blur-sm animate-float group-hover:scale-110 transition-transform duration-300">
-                      <Layers className="w-6 h-6" />
+                    <div className="w-10 h-10 rounded-full bg-stone-500/85 text-white flex items-center justify-center shadow-md border border-white/30 group-hover:scale-110 transition-transform">
+                      <MapPinPlus className="w-5 h-5" />
                     </div>
                   </div>
                 </div>
 
-                <div className="space-y-1.5 px-1">
-                  <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100 uppercase tracking-wide group-hover:text-[#580A14] dark:group-hover:text-amber-500 transition-colors">
-                    {lang === "ID" ? "ATRAKSI BUDAYA" : "CULTURAL ATTRACTIONS"}
+                <div className="p-4 pb-2 space-y-1.5">
+                  <h3 className="font-sans font-bold text-xs text-[#1F1B18] dark:text-stone-100 uppercase tracking-wide group-hover:text-[#3E030B] dark:group-hover:text-[#FFD08A] transition-colors">
+                    {t.destCardTitle}
                   </h3>
-                  <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-                    {lang === "ID"
-                      ? "Temukan ragam pertunjukan seni tradisional, atraksi budaya, dan pengalaman wisata khas Odeon Kampoeng Naga."
-                      : "Discover a variety of traditional art performances, cultural attractions, and unique tourism experiences of Odeon Kampoeng Naga."}
+                  <p className="text-[11px] text-stone-600 dark:text-stone-400 leading-relaxed">
+                    {t.destCardDesc}
                   </p>
                 </div>
               </div>
 
-              <div className="pt-2">
-                <div
-                  className="w-full inline-flex items-center justify-center gap-2 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 group-hover:bg-[#580A14] group-hover:text-white dark:group-hover:bg-amber-600 dark:group-hover:text-stone-950 group-hover:border-[#580A14] dark:group-hover:border-amber-600 text-xs font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-sm"
-                >
-                  <span>{lang === "ID" ? "Lihat Semua Atraksi" : "View All Attractions"}</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              <div className="p-4 pt-2">
+                <div className="w-full inline-flex items-center justify-center gap-1.5 bg-white dark:bg-stone-800 text-[#1F1B18] dark:text-stone-100 border border-stone-300 dark:border-white/20 group-hover:bg-[#3E030B] group-hover:text-white dark:group-hover:bg-[#FFD08A] dark:group-hover:text-[#3E030B] group-hover:border-[#3E030B] text-xs font-bold py-2.5 px-4 rounded-xl transition-all">
+                  <span>{t.destCardBtn}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </div>
               </div>
             </Link>
 
+            {/* CARD 2: LIHAT MODEL 3D */}
+            {data.hasModel3d && (
+              <Link
+                href={`/atraksi/${data.slug}/3d`}
+                className="group block bg-white dark:bg-[#1C1917] rounded-2xl overflow-hidden border border-stone-200/90 dark:border-white/15 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between"
+              >
+                <div>
+                  <div className="relative w-full h-36 overflow-hidden bg-stone-200 dark:bg-stone-800">
+                    <Image
+                      src={data.model3dImage}
+                      alt={t.model3dTitle}
+                      fill
+                      sizes="280px"
+                      className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-black/20" />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-full bg-[#8E2828]/90 text-white flex items-center justify-center shadow-md border border-white/30 group-hover:scale-110 transition-transform">
+                        <Box className="w-5 h-5 stroke-[2]" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-4 pb-2 space-y-1.5">
+                    <h3 className="font-sans font-bold text-xs text-[#1F1B18] dark:text-stone-100 uppercase tracking-wide group-hover:text-[#3E030B] dark:group-hover:text-[#FFD08A] transition-colors">
+                      {t.model3dTitle}
+                    </h3>
+                    <p className="text-[11px] text-stone-600 dark:text-stone-400 leading-relaxed">
+                      {t.model3dDesc}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 pt-2">
+                  <div className="w-full inline-flex items-center justify-center gap-1.5 bg-white dark:bg-stone-800 text-[#1F1B18] dark:text-stone-100 border border-stone-300 dark:border-white/20 group-hover:bg-[#3E030B] group-hover:text-white dark:group-hover:bg-[#FFD08A] dark:group-hover:text-[#3E030B] group-hover:border-[#3E030B] text-xs font-bold py-2.5 px-4 rounded-xl transition-all">
+                    <span>{t.model3dBtn}</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </div>
+                </div>
+              </Link>
+            )}
           </div>
         </FadeIn>
 
+        {/* 4. KARTU PENJELASAN 2 KOLOM DI BAWAH (EDITABLE PER ATRAKSI DARI SUPABASE) */}
+        <FadeIn direction="up" delay={0.35}>
+          <section className="bg-white dark:bg-[#1C1917] rounded-3xl p-6 sm:p-12 border border-stone-200/80 dark:border-white/15 shadow-sm space-y-8">
+            <div className="text-center space-y-2.5 max-w-2xl mx-auto">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-[#C59A3F] block">
+                {t.bottomEyebrow}
+              </span>
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#580A14] dark:text-[#FFD08A] leading-snug">
+                {t.bottomTitleLine1}
+                <br />
+                {t.bottomTitleLine2}
+              </h2>
+              <div className="w-12 h-0.5 bg-[#C59A3F]/70 mx-auto rounded-full mt-2" />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+              <div className="space-y-4">
+                {data.paragraphsLeft.map((p, idx) => (
+                  <p key={idx}>{p}</p>
+                ))}
+              </div>
+              <div className="space-y-4">
+                {data.paragraphsRight.map((p, idx) => (
+                  <p key={idx}>{p}</p>
+                ))}
+              </div>
+            </div>
+          </section>
+        </FadeIn>
       </div>
     </main>
   );
