@@ -1,13 +1,27 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { MapPin, ExternalLink, X, BookOpen, LayoutGrid, Compass } from "lucide-react";
+import {
+  MapPin,
+  ExternalLink,
+  X,
+  BookOpen,
+  LayoutGrid,
+  Compass,
+  RotateCcw,
+} from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "@/lib/supabase";
 
-const ODEON_CENTER: [number, number] = [-6.92185, 106.9235];
+// Atur posisi fallback & zoom default di sini jika ingin dikunci manual
+const INITIAL_MAP_CENTER: [number, number] = [-6.92185, 106.9235];
+const INITIAL_MAP_ZOOM = 16.5;
+
+// Ubah menjadi `false` jika ingin peta selalu terkunci di INITIAL_MAP_CENTER & INITIAL_MAP_ZOOM
+// Ubah menjadi `true` jika ingin peta otomatis menyesuaikan zoom agar semua titik terlihat
+const AUTO_FIT_ALL_MARKERS = true;
 
 interface MapAttraction {
   id: string;
@@ -28,7 +42,11 @@ interface MapAttraction {
   lng: number;
 }
 
-const createCustomMarker = (name: string, category: "heritage" | "culinary", isHovered: boolean) => {
+const createCustomMarker = (
+  name: string,
+  category: "heritage" | "culinary",
+  isHovered: boolean
+) => {
   const isHeritage = category === "heritage";
 
   const pinGradient = isHeritage
@@ -91,6 +109,7 @@ const mapContent = {
     culinaryFilter: "Kuliner Legendaris",
     spotsLabel: "Titik",
     guideButton: "Panduan Peta",
+    resetView: "Reset Peta",
     guideBadge: "PANDUAN EKSPLORASI ODEON",
     guideTitle: "Jelajahi titik ikonik di kawasan pecinan",
     guideDesc:
@@ -114,6 +133,7 @@ const mapContent = {
     culinaryFilter: "Legendary Culinary",
     spotsLabel: "Spots",
     guideButton: "Map Guide",
+    resetView: "Reset Map",
     guideBadge: "ODEON EXPLORATION GUIDE",
     guideTitle: "Explore iconic spots in the Chinatown area",
     guideDesc:
@@ -182,11 +202,37 @@ export default function OdeonMap() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const currentCoordinatesRef = useRef<[number, number][]>([]);
 
   const { language } = useLanguage();
   const isEn = language === "EN";
   const t = mapContent[isEn ? "EN" : "ID"];
   const supabase = useMemo(() => createClient(), []);
+
+  const fitMapToSpots = useCallback((coords: [number, number][]) => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    map.invalidateSize();
+
+    if (!AUTO_FIT_ALL_MARKERS || coords.length === 0) {
+      map.setView(INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM, { animate: true });
+      return;
+    }
+
+    if (coords.length === 1) {
+      map.setView(coords[0], 17, { animate: true });
+      return;
+    }
+
+    const bounds = L.latLngBounds(coords);
+    map.fitBounds(bounds, {
+      paddingTopLeft: [70, 75],
+      paddingBottomRight: [70, 50],
+      maxZoom: 17,
+      animate: true,
+    });
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -227,8 +273,10 @@ export default function OdeonMap() {
     }
 
     const map = L.map(container, {
-      center: ODEON_CENTER,
-      zoom: 17,
+      center: INITIAL_MAP_CENTER,
+      zoom: INITIAL_MAP_ZOOM,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
       scrollWheelZoom: false,
     });
 
@@ -263,7 +311,11 @@ export default function OdeonMap() {
       return true;
     });
 
+    const coordinates: [number, number][] = [];
+
     filtered.forEach((item) => {
+      coordinates.push([item.lat, item.lng]);
+
       const titleText = isEn ? item.name_en : item.name_id;
       const descText = isEn
         ? item.map_description_en || item.description_en
@@ -341,6 +393,7 @@ export default function OdeonMap() {
       marker.bindPopup(popupHtml, {
         className: "custom-popup-card",
         autoPan: true,
+        offset: [0, -28],
         maxWidth: 448,
       });
 
@@ -355,7 +408,15 @@ export default function OdeonMap() {
 
       marker.addTo(markersLayer);
     });
-  }, [attractions, activeCategory, isEn, t]);
+
+    currentCoordinatesRef.current = coordinates;
+    fitMapToSpots(coordinates);
+  }, [attractions, activeCategory, isEn, t, fitMapToSpots]);
+
+  const handleResetView = () => {
+    mapInstanceRef.current?.closePopup();
+    fitMapToSpots(currentCoordinatesRef.current);
+  };
 
   const overallKawasanGmapsUrl = "https://maps.google.com/?q=Odeon+Kampoeng+Naga+Sukabumi";
   const heritageCount = attractions.filter((i) => i.category === "heritage").length;
@@ -513,6 +574,17 @@ export default function OdeonMap() {
 
       <div className="relative w-full h-[480px] md:h-[520px] rounded-2xl overflow-hidden border border-stone-200 dark:border-white/25 z-10 shadow-inner">
         <div ref={mapContainerRef} className="w-full h-full" />
+
+        {/* Tombol Reset Posisi Peta */}
+        <button
+          type="button"
+          onClick={handleResetView}
+          title={t.resetView}
+          className="absolute top-3 right-3 z-[400] inline-flex items-center gap-1.5 bg-white/95 dark:bg-[#1C1917]/95 hover:bg-stone-100 dark:hover:bg-stone-800 text-[#1C1917] dark:text-stone-100 text-xs font-semibold px-3 py-2 rounded-xl border border-stone-200 dark:border-white/20 shadow-md backdrop-blur-sm transition-colors"
+        >
+          <RotateCcw className="w-3.5 h-3.5 text-[#78121F] dark:text-[#E5B869]" />
+          <span>{t.resetView}</span>
+        </button>
       </div>
 
       <div className="bg-[#FAF8F5] dark:bg-stone-800/80 rounded-2xl p-4 border border-[#E7E5E4] dark:border-white/25 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
