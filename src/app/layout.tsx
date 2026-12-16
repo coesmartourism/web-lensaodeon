@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
-import Navbar from "../components/Navbar";
-import Footer from "../components/Footer";
+import LayoutWrapper from "../components/LayoutWrapper";
 import { LanguageProvider } from "../context/LanguageContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import "./globals.css";
@@ -40,9 +39,7 @@ export default function RootLayout({
       <body className="font-sans bg-[#FAF7F2] dark:bg-[#12100E] text-stone-900 dark:text-stone-100 antialiased flex flex-col min-h-screen transition-colors duration-300">
         <ThemeProvider>
           <LanguageProvider>
-            <Navbar />
-            <div className="flex-grow">{children}</div>
-            <Footer />
+            <LayoutWrapper>{children}</LayoutWrapper>
           </LanguageProvider>
         </ThemeProvider>
       </body>

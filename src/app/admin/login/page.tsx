@@ -51,9 +51,10 @@ export default function AdminLoginPage() {
             <input
               type="email"
               required
+              autoComplete="off"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@lensaodeon.com"
+              placeholder="Masukkan email ..."
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-800"
             />
           </div>
