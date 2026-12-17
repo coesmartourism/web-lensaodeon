@@ -23,6 +23,7 @@ const content = {
       "Komplek Ruko Danalaga Square, Jl. Pajagalan, Nyomplong, Kota Sukabumi, Jawa Barat 43131",
     mapsAriaLabel: "Buka lokasi Odeon Kampoeng Naga di Google Maps",
     rights: "All rights reserved.",
+    developedBy: "Dikembangkan oleh",
   },
   EN: {
     ctaLabel: "READY TO EXPLORE CLOSER?",
@@ -41,6 +42,7 @@ const content = {
       "Danalaga Square Shophouse Complex, Jl. Pajagalan, Nyomplong, Sukabumi City, West Java 43131",
     mapsAriaLabel: "Open Odeon Kampoeng Naga location in Google Maps",
     rights: "All rights reserved.",
+    developedBy: "Developed by",
   },
 } as const;
 
@@ -56,6 +58,7 @@ export default function Footer() {
   const instagramHandle = "@kampoengnagaodeon";
   const emailAddress = "info@odeon.id";
   const googleMapsUrl = "https://maps.app.goo.gl/KwzdYYTGvgw4eEnZ7";
+  const coeWebsiteUrl = "https://smartourism.center.telkomuniversity.ac.id/";
 
   return (
     <footer className="text-white select-none">
@@ -266,8 +269,22 @@ export default function Footer() {
         </div>
 
         {/* Copyright Bar */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 pt-6 border-t border-white/15 text-center text-xs text-[#78716C]">
-          © {new Date().getFullYear()} Lensa Odeon Kampoeng Naga. {t.rights}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 pt-6 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#78716C]">
+          <p>
+            © {new Date().getFullYear()} Lensa Odeon Kampoeng Naga. {t.rights}
+          </p>
+          <p>
+            {t.developedBy}{" "}
+            <a
+              href={coeWebsiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#E5B869]/90 hover:text-[#E5B869] font-medium transition-colors"
+            >
+              CoE Smart Tourism & Hospitality
+            </a>
+            , Telkom University
+          </p>
         </div>
       </div>
     </footer>
