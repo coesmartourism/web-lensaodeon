@@ -51,6 +51,12 @@ export default function ManageScenesAndHotspotsPage() {
   const [panoramaFile, setPanoramaFile] = useState<File | null>(null)
   const [uploadingScene, setUploadingScene] = useState(false)
 
+  // State Modal Edit Scene (Ganti Nama &/atau Ganti Foto 360°)
+  const [editingScene, setEditingScene] = useState<Scene | null>(null)
+  const [editSceneTitleId, setEditSceneTitleId] = useState('')
+  const [editPanoramaFile, setEditPanoramaFile] = useState<File | null>(null)
+  const [savingScene, setSavingScene] = useState(false)
+
   // State Modal Tambah / Edit Hotspot (Cukup Bahasa Indonesia)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingHotspotId, setEditingHotspotId] = useState<string | null>(null)
@@ -82,7 +88,11 @@ export default function ManageScenesAndHotspotsPage() {
 
     if (sceneList && sceneList.length > 0) {
       setScenes(sceneList)
-      setActiveScene((prev) => prev || sceneList[0])
+      setActiveScene((prev) => {
+        if (!prev) return sceneList[0]
+        const updated = sceneList.find((s) => s.id === prev.id)
+        return updated || sceneList[0]
+      })
     } else {
       setScenes([])
       setActiveScene(null)
@@ -108,6 +118,8 @@ export default function ManageScenesAndHotspotsPage() {
     if (activeScene) {
       setSelectedHotspotCard(null)
       fetchHotspots(activeScene.id)
+    } else {
+      setHotspots([])
     }
   }, [activeScene, fetchHotspots])
 
@@ -220,7 +232,86 @@ export default function ManageScenesAndHotspotsPage() {
     }
   }, [activeScene, hotspots, previewLang, scenes])
 
-  // Buka Modal Mode EDIT
+  // Buka Modal Edit Scene
+  const handleOpenEditScene = (scene: Scene) => {
+    setEditingScene(scene)
+    setEditSceneTitleId(scene.title_id)
+    setEditPanoramaFile(null)
+  }
+
+  const handleCloseEditScene = () => {
+    setEditingScene(null)
+    setEditSceneTitleId('')
+    setEditPanoramaFile(null)
+  }
+
+  // Simpan Perubahan Scene (Nama &/atau Foto 360°)
+  const handleUpdateScene = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingScene) return
+
+    setSavingScene(true)
+    try {
+      const title_en = await translateIdToEn(editSceneTitleId)
+      const payload: Partial<Scene> = {
+        title_id: editSceneTitleId,
+        title_en,
+      }
+
+      if (editPanoramaFile) {
+        const panorama_url = await uploadMediaFile(editPanoramaFile, 'panoramas')
+        payload.panorama_url = panorama_url
+      }
+
+      const { error } = await supabase
+        .from('scenes')
+        .update(payload)
+        .eq('id', editingScene.id)
+
+      if (error) throw error
+
+      handleCloseEditScene()
+      await fetchScenes()
+    } catch (err: any) {
+      alert('Gagal memperbarui scene: ' + err.message)
+    } finally {
+      setSavingScene(false)
+    }
+  }
+
+  // Hapus Scene beserta hotspot di dalamnya
+  const handleDeleteScene = async (scene: Scene) => {
+    const konfirmasi = confirm(
+      `Yakin ingin menghapus ruangan "${scene.title_id}" beserta semua titik hotspot di dalamnya?`
+    )
+    if (!konfirmasi) return
+
+    try {
+      setSelectedHotspotCard(null)
+
+      // Hapus hotspot yang berada di scene ini
+      await supabase.from('hotspots').delete().eq('scene_id', scene.id)
+
+      // Kosongkan target_scene_id hotspot di scene lain yang mengarah ke scene ini
+      await supabase
+        .from('hotspots')
+        .update({ target_scene_id: null })
+        .eq('target_scene_id', scene.id)
+
+      // Hapus data scene
+      const { error } = await supabase.from('scenes').delete().eq('id', scene.id)
+      if (error) throw error
+
+      if (activeScene?.id === scene.id) {
+        setActiveScene(null)
+      }
+      await fetchScenes()
+    } catch (err: any) {
+      alert('Gagal menghapus scene: ' + err.message)
+    }
+  }
+
+  // Buka Modal Mode EDIT Hotspot
   const handleOpenEditHotspot = (hs: Hotspot) => {
     setSelectedHotspotCard(null)
     setEditingHotspotId(hs.id)
@@ -359,7 +450,9 @@ export default function ManageScenesAndHotspotsPage() {
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
                 />
                 <div>
-                  <label className="block text-xs text-slate-500 mb-1">File Foto Panorama Equirectangular (.jpg/.png)</label>
+                  <label className="block text-xs text-slate-500 mb-1">
+                    File Foto Panorama Equirectangular (.jpg/.png/.webp)
+                  </label>
                   <input
                     type="file"
                     accept="image/*"
@@ -385,18 +478,43 @@ export default function ManageScenesAndHotspotsPage() {
               ) : (
                 <div className="space-y-2">
                   {scenes.map((sc) => (
-                    <button
+                    <div
                       key={sc.id}
                       onClick={() => setActiveScene(sc)}
-                      className={`w-full text-left p-3 rounded-xl border text-sm transition ${
+                      className={`w-full flex items-center justify-between gap-2 p-3 rounded-xl border text-sm transition cursor-pointer ${
                         activeScene?.id === sc.id
                           ? 'border-amber-600 bg-amber-50 text-amber-900 font-semibold'
                           : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                       }`}
                     >
-                      <div>{sc.title_id}</div>
-                      <div className="text-xs text-slate-400 font-normal">{sc.title_en}</div>
-                    </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate">{sc.title_id}</div>
+                        <div className="text-xs text-slate-400 font-normal truncate">{sc.title_en}</div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleOpenEditScene(sc)
+                          }}
+                          className="px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 rounded-md transition"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDeleteScene(sc)
+                          }}
+                          className="px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 rounded-md transition"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
@@ -554,6 +672,63 @@ export default function ManageScenesAndHotspotsPage() {
           </div>
         </div>
       </div>
+
+      {/* MODAL FORM EDIT SCENE (Ganti Nama &/atau Ganti Foto 360°) */}
+      {editingScene && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl my-8">
+            <h3 className="text-lg font-bold text-slate-800 mb-1">Edit Ruangan / Scene</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Hotspot yang sudah dipasang pada ruangan ini akan tetap tersimpan.
+            </p>
+
+            <form onSubmit={handleUpdateScene} className="space-y-3 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nama Ruangan / Area</label>
+                <input
+                  type="text"
+                  required
+                  value={editSceneTitleId}
+                  onChange={(e) => setEditSceneTitleId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Ganti Foto 360° (.jpg/.png/.webp) <span className="text-xs font-normal text-slate-400">(Opsional)</span>
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setEditPanoramaFile(e.target.files?.[0] || null)}
+                  className="w-full text-xs text-slate-600"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Kosongkan jika hanya ingin mengubah nama ruangan.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={handleCloseEditScene}
+                  className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingScene}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold disabled:opacity-50"
+                >
+                  {savingScene ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODAL FORM TAMBAH / EDIT HOTSPOT */}
       {isModalOpen && (
