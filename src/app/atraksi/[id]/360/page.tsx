@@ -152,6 +152,8 @@ export default function Tour360DetailPage({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
+  // Menyimpan URL panorama yang sudah di-preload agar tidak diunduh berulang kali
+  const preloadedUrlsRef = useRef<Set<string>>(new Set());
 
   const [currentSceneId, setCurrentSceneId] = useState<string>("");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -323,7 +325,49 @@ export default function Tour360DetailPage({
     };
   }, [id, lang, supabase]);
 
-  // 2. Inisialisasi Pannellum Viewer
+  // 2. SMART PRELOAD: Muat diam-diam scene yang terhubung lewat hotspot + scene berikutnya
+  useEffect(() => {
+    if (!data || !currentSceneId) return;
+
+    const currentScene = data.scenes.find((s) => s.id === currentSceneId);
+    if (!currentScene) return;
+
+    // Tandai scene aktif sebagai sudah dimuat
+    preloadedUrlsRef.current.add(currentScene.image);
+
+    const urlsToPreload = new Set<string>();
+
+    // a. Preload semua scene tujuan yang terhubung via hotspot 'scene'
+    currentScene.hotSpots.forEach((hs) => {
+      if (hs.type === "scene" && hs.sceneId) {
+        const target = data.scenes.find((s) => s.id === hs.sceneId);
+        if (target?.image) urlsToPreload.add(target.image);
+      }
+    });
+
+    // b. Preload scene berikutnya dalam urutan daftar (untuk tombol Next)
+    const idx = data.scenes.findIndex((s) => s.id === currentSceneId);
+    if (idx !== -1 && data.scenes.length > 1) {
+      const nextScene = data.scenes[(idx + 1) % data.scenes.length];
+      if (nextScene?.image) urlsToPreload.add(nextScene.image);
+    }
+
+    // Eksekusi preload di background dengan jeda kecil agar tidak mengganggu render utama
+    const timer = setTimeout(() => {
+      urlsToPreload.forEach((url) => {
+        if (!preloadedUrlsRef.current.has(url)) {
+          const img = new window.Image();
+          img.decoding = "async";
+          img.src = url;
+          preloadedUrlsRef.current.add(url);
+        }
+      });
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [data, currentSceneId]);
+
+  // 3. Inisialisasi Pannellum Viewer
   useEffect(() => {
     if (!data) return;
 
@@ -350,6 +394,7 @@ export default function Tour360DetailPage({
         pannellumScenes[sc.id] = {
           type: "equirectangular",
           panorama: sc.image,
+          preview: sc.image,
           pitch: sc.pitch,
           yaw: sc.yaw,
           hfov: sc.hfov,
@@ -473,7 +518,7 @@ export default function Tour360DetailPage({
       viewerRef.current = window.pannellum.viewer("panorama-container", {
         default: {
           firstScene: initialSceneId,
-          sceneFadeDuration: 900,
+          sceneFadeDuration: 700,
           autoLoad: true,
           showControls: false,
         },
@@ -553,6 +598,22 @@ export default function Tour360DetailPage({
         <p className="text-sm text-stone-500 dark:text-stone-400">
           Memuat tur virtual 360°...
         </p>
+      </main>
+    );
+  }
+
+  if (errorDetail) {
+    return (
+      <main className="min-h-screen bg-[#FAF8F5] dark:bg-[#12100E] pt-28 pb-24 px-4 flex items-center justify-center">
+        <div className="max-w-md w-full bg-white dark:bg-[#1C1917] p-6 rounded-2xl border border-stone-200 dark:border-white/15 text-center space-y-4 shadow-sm">
+          <p className="text-sm text-stone-700 dark:text-stone-300">{errorDetail}</p>
+          <Link
+            href="/atraksi"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#3E030B] text-white text-xs font-semibold rounded-xl"
+          >
+            Kembali ke Daftar Atraksi
+          </Link>
+        </div>
       </main>
     );
   }
