@@ -15,6 +15,7 @@ interface Scene {
   title_en: string
   panorama_url: string
   is_default: boolean
+  order_index?: number
 }
 
 interface Hotspot {
@@ -39,6 +40,7 @@ export default function ManageScenesAndHotspotsPage() {
   const [scenes, setScenes] = useState<Scene[]>([])
   const [activeScene, setActiveScene] = useState<Scene | null>(null)
   const [hotspots, setHotspots] = useState<Hotspot[]>([])
+  const [reordering, setReordering] = useState(false)
 
   // Toggle Preview Bahasa di Editor (ID / EN)
   const [previewLang, setPreviewLang] = useState<'id' | 'en'>('id')
@@ -70,7 +72,7 @@ export default function ManageScenesAndHotspotsPage() {
   const viewerRef = useRef<any>(null)
   const panoramaContainerRef = useRef<HTMLDivElement | null>(null)
 
-  // 1. Ambil info atraksi & daftar scene
+  // 1. Ambil info atraksi & daftar scene (urutkan berdasarkan order_index lalu created_at)
   const fetchScenes = useCallback(async () => {
     const { data: attr } = await supabase
       .from('attractions')
@@ -84,6 +86,7 @@ export default function ManageScenesAndHotspotsPage() {
       .from('scenes')
       .select('*')
       .eq('attraction_id', attractionId)
+      .order('order_index', { ascending: true })
       .order('created_at', { ascending: true })
 
     if (sceneList && sceneList.length > 0) {
@@ -102,6 +105,43 @@ export default function ManageScenesAndHotspotsPage() {
   useEffect(() => {
     fetchScenes()
   }, [fetchScenes])
+
+  // Fungsi atur urutan scene (Naik / Turun)
+  const handleMoveSceneOrder = async (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1
+    if (targetIndex < 0 || targetIndex >= scenes.length) return
+
+    setReordering(true)
+    try {
+      const updated = [...scenes]
+      const [moved] = updated.splice(index, 1)
+      updated.splice(targetIndex, 0, moved)
+
+      // Update UI langsung agar terasa responsif
+      setScenes(
+        updated.map((sc, idx) => ({
+          ...sc,
+          order_index: idx,
+          is_default: idx === 0,
+        }))
+      )
+
+      // Simpan urutan baru ke Supabase
+      await Promise.all(
+        updated.map((sc, idx) =>
+          supabase
+            .from('scenes')
+            .update({ order_index: idx, is_default: idx === 0 })
+            .eq('id', sc.id)
+        )
+      )
+    } catch (err: any) {
+      alert('Gagal mengubah urutan ruangan: ' + err.message)
+      await fetchScenes()
+    } finally {
+      setReordering(false)
+    }
+  }
 
   // 2. Ambil daftar hotspot milik scene yang sedang aktif
   const fetchHotspots = useCallback(async (sceneId: string) => {
@@ -151,8 +191,7 @@ export default function ManageScenesAndHotspotsPage() {
 
         const hoverText = hasDescription
           ? previewLang === 'en'
-            ? `${title} (Click to view information)`
-            : `${title} (Klik untuk lihat informasi)`
+            ? `${title} (Click to view information)` : `${title} (Klik untuk lihat informasi)`
           : title
 
         return {
@@ -348,6 +387,7 @@ export default function ManageScenesAndHotspotsPage() {
           title_en,
           panorama_url,
           is_default: scenes.length === 0,
+          order_index: scenes.length,
         })
         .select()
         .single()
@@ -472,12 +512,21 @@ export default function ManageScenesAndHotspotsPage() {
             </div>
 
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-              <h2 className="font-bold text-slate-800 mb-3 text-base">Daftar Ruangan / Scene ({scenes.length})</h2>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-bold text-slate-800 text-base">Daftar Ruangan / Scene ({scenes.length})</h2>
+                {reordering && (
+                  <span className="text-[11px] font-medium text-amber-600">Menyimpan urutan...</span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400 mb-3">
+                Gunakan tombol <strong>↑ / ↓</strong> untuk mengatur urutan tampil. Urutan paling atas otomatis menjadi tampilan awal.
+              </p>
+
               {scenes.length === 0 ? (
                 <p className="text-xs text-slate-400">Belum ada foto 360°. Silakan upload di atas.</p>
               ) : (
                 <div className="space-y-2">
-                  {scenes.map((sc) => (
+                  {scenes.map((sc, idx) => (
                     <div
                       key={sc.id}
                       onClick={() => setActiveScene(sc)}
@@ -487,12 +536,43 @@ export default function ManageScenesAndHotspotsPage() {
                           : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate">{sc.title_id}</div>
-                        <div className="text-xs text-slate-400 font-normal truncate">{sc.title_en}</div>
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        {/* Nomor Urut & Tombol Geser Atas/Bawah */}
+                        <div className="flex flex-col gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            disabled={idx === 0 || reordering}
+                            onClick={() => handleMoveSceneOrder(idx, 'up')}
+                            title="Geser ke Atas"
+                            className="w-5 h-4 flex items-center justify-center rounded bg-slate-100 hover:bg-amber-200 text-slate-600 disabled:opacity-30 text-[10px] leading-none"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === scenes.length - 1 || reordering}
+                            onClick={() => handleMoveSceneOrder(idx, 'down')}
+                            title="Geser ke Bawah"
+                            className="w-5 h-4 flex items-center justify-center rounded bg-slate-100 hover:bg-amber-200 text-slate-600 disabled:opacity-30 text-[10px] leading-none"
+                          >
+                            ▼
+                          </button>
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate">{sc.title_id}</span>
+                            {idx === 0 && (
+                              <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-amber-200 text-amber-900 shrink-0">
+                                Awal
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-400 font-normal truncate">{sc.title_en}</div>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={(e) => {

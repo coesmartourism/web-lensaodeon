@@ -76,8 +76,8 @@ const uiText = {
     helpTitle: "Panduan Navigasi 360°",
     helpItems: [
       "Geser layar (drag) untuk memutar pandangan 360° ke segala arah.",
-      "Klik panah putih bulat untuk melangkah/geser posisi di ruangan yang sama.",
-      "Klik tombol label emas atau thumbnail kiri bawah untuk berpindah ruangan/lantai.",
+      "Klik panah maju putih di lantai untuk melangkah/geser posisi di ruangan yang sama.",
+      "Klik tombol portal emas atau thumbnail kiri bawah untuk berpindah ruangan/lantai.",
     ],
     destCardTitle: "DESTINASI WISATA",
     destCardDesc: "Eksplorasi seluruh sudut destinasi dari perangkat kamu.",
@@ -102,8 +102,8 @@ const uiText = {
     helpTitle: "360° Navigation Guide",
     helpItems: [
       "Drag the screen to rotate your 360° view in any direction.",
-      "Click the white round arrow to step/move within the same room.",
-      "Click the gold label button or bottom-left thumbnails to switch rooms/floors.",
+      "Click the white forward arrow on the floor to step/move within the same room.",
+      "Click the gold portal button or bottom-left thumbnails to switch rooms/floors.",
     ],
     destCardTitle: "TOURIST DESTINATIONS",
     destCardDesc: "Explore every corner of the destinations from your device.",
@@ -151,6 +151,7 @@ export default function Tour360DetailPage({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
+  const thumbScrollRef = useRef<HTMLDivElement>(null);
   const preloadedUrlsRef = useRef<Set<string>>(new Set());
 
   const [currentSceneId, setCurrentSceneId] = useState<string>("");
@@ -167,6 +168,14 @@ export default function Tour360DetailPage({
 
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
+  const scrollThumbnails = (direction: "left" | "right") => {
+    if (!thumbScrollRef.current) return;
+    thumbScrollRef.current.scrollBy({
+      left: direction === "left" ? -180 : 180,
+      behavior: "smooth",
+    });
+  };
+
   // Helper untuk mengecek apakah target masih di grup ruangan yang sama
   const isSameRoomGroup = (sourceId: string, targetId: string) => {
     if (!data) return false;
@@ -179,7 +188,7 @@ export default function Tour360DetailPage({
     return sourceGroup === targetGroup;
   };
 
-  // Fungsi transisi berbeda: 'step' (maju cepat ala GMaps) vs 'room' (fade halus pindah ruangan)
+  // Fungsi transisi berbeda: 'step' (crossfade cepat tanpa menunduk ke lantai) vs 'room' (fade halus pindah ruangan)
   const transitionToScene = (
     targetSceneId: string,
     _yaw?: number,
@@ -193,7 +202,6 @@ export default function Tour360DetailPage({
     setActiveInfoSpot(null);
 
     if (mode === "step") {
-      // Langsung crossfade cepat tanpa menunduk/nge-zoom ke lantai
       if (viewerRef.current?.loadScene) {
         viewerRef.current.loadScene(targetSceneId, undefined, undefined, undefined, 350);
         setCurrentSceneId(targetSceneId);
@@ -201,7 +209,6 @@ export default function Tour360DetailPage({
       }
       setTimeout(() => setIsTransitioning(false), 380);
     } else {
-      // Efek PINDAH RUANGAN: fade halus lebih santai
       setTimeout(() => {
         if (viewerRef.current?.loadScene) {
           viewerRef.current.loadScene(targetSceneId, undefined, undefined, undefined, 900);
@@ -253,9 +260,12 @@ export default function Tour360DetailPage({
 
       const rawScenes = Array.isArray(row.scenes) ? row.scenes : [];
       const sortedScenes = [...rawScenes].sort((a: any, b: any) => {
+        if ((a.order_index ?? 999) !== (b.order_index ?? 999)) {
+          return (a.order_index ?? 999) - (b.order_index ?? 999);
+        }
         if (a.is_default && !b.is_default) return -1;
         if (!a.is_default && b.is_default) return 1;
-        return (a.order_index ?? 0) - (b.order_index ?? 0);
+        return 0;
       });
 
       const scenesWithPanorama = sortedScenes.filter((sc: any) =>
@@ -466,25 +476,30 @@ export default function Tour360DetailPage({
                 hotSpotDiv.style.cursor = "pointer";
 
                 if (isStepMove) {
-                  // Ikon panah putih bulat ala Google Street View
+                  // Ikon PANAH MAJU bulat putih-emas dengan ring lembut
                   hotSpotDiv.classList.add("group");
                   hotSpotDiv.innerHTML = `
-                    <div class="w-10 h-10 rounded-full bg-white/85 hover:bg-white border-2 border-stone-900/20 shadow-lg flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
-                      <svg class="w-5 h-5 text-stone-900 -mt-0.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
-                      </svg>
+                    <div class="relative flex items-center justify-center">
+                      <span class="absolute w-12 h-12 rounded-full bg-white/30 animate-ping pointer-events-none"></span>
+                      <div class="relative w-10 h-10 rounded-full bg-white/95 hover:bg-[#FFD08A] border-2 border-[#3E030B]/20 shadow-xl flex items-center justify-center transition-all duration-200 group-hover:scale-110">
+                        <svg class="w-5 h-5 text-[#3E030B]" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0l-6 6m6-6l6 6" />
+                        </svg>
+                      </div>
                     </div>
-                    <span class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2.5 py-1 rounded-md bg-black/80 text-white text-[10px] font-semibold whitespace-nowrap">
+                    <span class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1 rounded-lg bg-black/85 text-white text-[10px] font-semibold whitespace-nowrap shadow-md">
                       ${hs.text[lang]}
                     </span>
                   `;
                 } else {
-                  // Ikon pindah ruangan/lantai dengan badge emas + label selalu terlihat
+                  // Ikon PORTAL PINDAH RUANGAN/LANTAI berdesain kapsul gelap-emas
                   hotSpotDiv.innerHTML = `
-                    <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/85 hover:bg-[#3E030B] border border-[#FFD08A]/70 text-white shadow-xl transition-all duration-200 hover:scale-105 whitespace-nowrap">
-                      <svg class="w-3.5 h-3.5 text-[#FFD08A]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
-                      </svg>
+                    <div class="group flex items-center gap-2 pl-2 pr-3.5 py-1.5 rounded-full bg-[#1C1917]/90 hover:bg-[#3E030B] border border-[#FFD08A]/80 text-white shadow-2xl backdrop-blur-md transition-all duration-200 hover:scale-105 whitespace-nowrap">
+                      <span class="w-6 h-6 rounded-full bg-[#C59A3F] group-hover:bg-[#FFD08A] text-white group-hover:text-[#3E030B] flex items-center justify-center transition-colors shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3" />
+                        </svg>
+                      </span>
                       <span class="text-[11px] font-bold tracking-wide">${hs.text[lang]}</span>
                     </div>
                   `;
@@ -497,7 +512,6 @@ export default function Tour360DetailPage({
                 hotSpotDiv.classList.add("custom-info-hotspot");
                 hotSpotDiv.style.cursor = "pointer";
 
-                // Ikon info bulat kustom agar tetap rapi saat CSS default Pannellum disembunyikan
                 const infoIcon = document.createElement("div");
                 infoIcon.className =
                   "w-8 h-8 rounded-full bg-amber-600/90 hover:bg-amber-500 border-2 border-white shadow-lg flex items-center justify-center text-white font-serif font-bold text-sm transition-transform hover:scale-110";
@@ -787,7 +801,7 @@ export default function Tour360DetailPage({
 
   return (
     <main className="min-h-screen bg-[#FAF8F5] dark:bg-[#12100E] pt-28 pb-24 px-4 sm:px-6 lg:px-8 transition-colors">
-      {/* CSS global untuk menyembunyikan ikon bulat bawaan Pannellum */}
+      {/* CSS global untuk menyembunyikan ikon bulat bawaan Pannellum & scrollbar thumbnail */}
       <style jsx global>{`
         .pnlm-hotspot-base.pnlm-scene,
         .pnlm-hotspot-base.pnlm-info {
@@ -797,6 +811,13 @@ export default function Tour360DetailPage({
           box-shadow: none !important;
           width: auto !important;
           height: auto !important;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+          display: none;
+        }
+        .no-scrollbar {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
         }
       `}</style>
 
@@ -963,38 +984,65 @@ export default function Tour360DetailPage({
                     </div>
                   )}
 
-                  {/* BOTTOM HUD: THUMBNAIL RUANGAN UTAMA (KIRI) + CONTROL BAR */}
+                  {/* BOTTOM HUD: THUMBNAIL RUANGAN DENGAN PANAH SCROLL + CONTROL BAR */}
                   <div className="absolute bottom-4 left-4 right-4 sm:bottom-5 sm:left-6 sm:right-6 z-20 flex flex-col md:flex-row items-center md:items-end justify-between gap-3 pointer-events-none">
-                    <div className="flex items-center gap-2.5 overflow-x-auto max-w-full pb-0.5 pointer-events-auto scrollbar-none">
-                      {visibleScenes.map((sc) => {
-                        const isActive =
-                          sc.id === activeScene.id ||
-                          sc.title[lang].trim() === activeGroupName;
-                        return (
-                          <button
-                            key={sc.id}
-                            type="button"
-                            onClick={() => handleSwitchScene(sc.id)}
-                            className={`relative w-20 h-14 sm:w-24 sm:h-16 rounded-xl overflow-hidden shrink-0 transition-all border-2 shadow-lg ${
-                              isActive
-                                ? "border-[#C59A3F] scale-[1.03]"
-                                : "border-white/25 opacity-80 hover:opacity-100"
-                            }`}
-                          >
-                            <Image
-                              src={sc.image}
-                              alt={sc.title[lang]}
-                              fill
-                              sizes="96px"
-                              className="object-cover object-center"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15" />
-                            <span className="relative z-10 flex items-center justify-center h-full px-1.5 text-center text-[9px] sm:text-[10px] font-bold uppercase tracking-wide text-white leading-tight drop-shadow">
-                              {sc.title[lang]}
-                            </span>
-                          </button>
-                        );
-                      })}
+                    <div className="flex items-center gap-1.5 max-w-full md:max-w-[58%] pointer-events-auto">
+                      {visibleScenes.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => scrollThumbnails("left")}
+                          title="Geser Kiri"
+                          className="w-7 h-7 rounded-full bg-black/75 hover:bg-[#C59A3F] text-white border border-white/20 backdrop-blur-md flex items-center justify-center shrink-0 shadow-lg transition-colors"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                      )}
+
+                      <div
+                        ref={thumbScrollRef}
+                        className="flex items-center gap-2.5 overflow-x-auto pb-0.5 scroll-smooth no-scrollbar"
+                      >
+                        {visibleScenes.map((sc) => {
+                          const isActive =
+                            sc.id === activeScene.id ||
+                            sc.title[lang].trim() === activeGroupName;
+                          return (
+                            <button
+                              key={sc.id}
+                              type="button"
+                              onClick={() => handleSwitchScene(sc.id)}
+                              className={`relative w-20 h-14 sm:w-24 sm:h-16 rounded-xl overflow-hidden shrink-0 transition-all border-2 shadow-lg ${
+                                isActive
+                                  ? "border-[#C59A3F] scale-[1.03]"
+                                  : "border-white/25 opacity-80 hover:opacity-100"
+                              }`}
+                            >
+                              <Image
+                                src={sc.image}
+                                alt={sc.title[lang]}
+                                fill
+                                sizes="96px"
+                                className="object-cover object-center"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15" />
+                              <span className="relative z-10 flex items-center justify-center h-full px-1.5 text-center text-[9px] sm:text-[10px] font-bold uppercase tracking-wide text-white leading-tight drop-shadow">
+                                {sc.title[lang]}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {visibleScenes.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => scrollThumbnails("right")}
+                          title="Geser Kanan"
+                          className="w-7 h-7 rounded-full bg-black/75 hover:bg-[#C59A3F] text-white border border-white/20 backdrop-blur-md flex items-center justify-center shrink-0 shadow-lg transition-colors"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
 
                     <div className="pointer-events-auto bg-black/80 backdrop-blur-md border border-white/15 text-white rounded-full px-3.5 py-2 shadow-2xl flex items-center gap-2.5 sm:gap-3 text-[11px] font-semibold shrink-0">
