@@ -76,8 +76,8 @@ const uiText = {
     helpTitle: "Panduan Navigasi 360°",
     helpItems: [
       "Geser layar (drag) untuk memutar pandangan 360° ke segala arah.",
-      "Klik thumbnail ruangan di kiri bawah atau ikon panah di panorama untuk berpindah ruangan/posisi.",
-      "Gunakan tombol + / - atau scroll mouse untuk memperbesar dan memperkecil tampilan.",
+      "Klik panah putih bulat untuk melangkah/geser posisi di ruangan yang sama.",
+      "Klik tombol label emas atau thumbnail kiri bawah untuk berpindah ruangan/lantai.",
     ],
     destCardTitle: "DESTINASI WISATA",
     destCardDesc: "Eksplorasi seluruh sudut destinasi dari perangkat kamu.",
@@ -102,8 +102,8 @@ const uiText = {
     helpTitle: "360° Navigation Guide",
     helpItems: [
       "Drag the screen to rotate your 360° view in any direction.",
-      "Click room thumbnails at the bottom-left or hotspot arrows to switch rooms/positions.",
-      "Use + / - controls or mouse wheel to zoom in and out.",
+      "Click the white round arrow to step/move within the same room.",
+      "Click the gold label button or bottom-left thumbnails to switch rooms/floors.",
     ],
     destCardTitle: "TOURIST DESTINATIONS",
     destCardDesc: "Explore every corner of the destinations from your device.",
@@ -159,6 +159,7 @@ export default function Tour360DetailPage({
   const [showHelp, setShowHelp] = useState(false);
   const [zoomPercent, setZoomPercent] = useState(100);
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const [transitionMode, setTransitionMode] = useState<"step" | "room">("room");
   const [activeInfoSpot, setActiveInfoSpot] = useState<{
     title: string;
     description: string;
@@ -166,30 +167,61 @@ export default function Tour360DetailPage({
 
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
-  // Fungsi transisi halus ala Google Street View (zoom-in sedikit + fade)
-  const transitionToScene = (targetSceneId: string, yaw?: number, pitch?: number) => {
+  // Helper untuk mengecek apakah target masih di grup ruangan yang sama
+  const isSameRoomGroup = (sourceId: string, targetId: string) => {
+    if (!data) return false;
+    const source = data.scenes.find((s) => s.id === sourceId);
+    const target = data.scenes.find((s) => s.id === targetId);
+    if (!source || !target) return false;
+
+    const sourceGroup = source.title[lang].split(" - ")[0].trim().toLowerCase();
+    const targetGroup = target.title[lang].split(" - ")[0].trim().toLowerCase();
+    return sourceGroup === targetGroup;
+  };
+
+  // Fungsi transisi berbeda: 'step' (maju cepat ala GMaps) vs 'room' (fade halus pindah ruangan)
+  const transitionToScene = (
+    targetSceneId: string,
+    yaw?: number,
+    pitch?: number,
+    mode: "step" | "room" = "room"
+  ) => {
     if (!viewerRef.current || targetSceneId === currentSceneId) return;
 
+    setTransitionMode(mode);
     setIsTransitioning(true);
     setActiveInfoSpot(null);
 
-    try {
-      const currentHfov = viewerRef.current.getHfov?.() || 110;
-      if (typeof yaw === "number" && typeof pitch === "number") {
-        viewerRef.current.lookAt?.(pitch, yaw, Math.max(65, currentHfov - 22), 260);
-      } else {
-        viewerRef.current.setHfov?.(Math.max(70, currentHfov - 18), 260);
-      }
-    } catch {}
+    if (mode === "step") {
+      // Efek MAJU ala Google Street View: zoom-in lebih dekat & cepat
+      try {
+        const currentHfov = viewerRef.current.getHfov?.() || 110;
+        if (typeof yaw === "number" && typeof pitch === "number") {
+          viewerRef.current.lookAt?.(pitch, yaw, Math.max(50, currentHfov - 38), 220);
+        } else {
+          viewerRef.current.setHfov?.(Math.max(55, currentHfov - 35), 220);
+        }
+      } catch {}
 
-    setTimeout(() => {
-      if (viewerRef.current?.loadScene) {
-        viewerRef.current.loadScene(targetSceneId);
-        setCurrentSceneId(targetSceneId);
-        setZoomPercent(100);
-      }
-      setTimeout(() => setIsTransitioning(false), 450);
-    }, 240);
+      setTimeout(() => {
+        if (viewerRef.current?.loadScene) {
+          viewerRef.current.loadScene(targetSceneId, undefined, undefined, undefined, 250);
+          setCurrentSceneId(targetSceneId);
+          setZoomPercent(100);
+        }
+        setTimeout(() => setIsTransitioning(false), 260);
+      }, 200);
+    } else {
+      // Efek PINDAH RUANGAN: fade halus sinematik
+      setTimeout(() => {
+        if (viewerRef.current?.loadScene) {
+          viewerRef.current.loadScene(targetSceneId, undefined, undefined, undefined, 900);
+          setCurrentSceneId(targetSceneId);
+          setZoomPercent(100);
+        }
+        setTimeout(() => setIsTransitioning(false), 600);
+      }, 180);
+    }
   };
 
   // 1. Fetch data atraksi + scenes + hotspots dari Supabase
@@ -427,11 +459,47 @@ export default function Tour360DetailPage({
               sceneId: hs.sceneId,
             };
 
-            // Gunakan transisi zoom-in halus saat klik hotspot pindah titik / ruangan
+            // Bedakan ikon & efek transisi antara MAJU ('step') vs PINDAH RUANGAN ('room')
             if (hs.type === "scene" && hs.sceneId) {
+              const isStepMove = isSameRoomGroup(sc.id, hs.sceneId);
+
               spot.clickHandlerFunc = (e: MouseEvent) => {
                 e.stopPropagation();
-                transitionToScene(hs.sceneId!, hs.yaw, hs.pitch);
+                transitionToScene(
+                  hs.sceneId!,
+                  hs.yaw,
+                  hs.pitch,
+                  isStepMove ? "step" : "room"
+                );
+              };
+
+              spot.createTooltipFunc = (hotSpotDiv: HTMLElement) => {
+                hotSpotDiv.style.cursor = "pointer";
+
+                if (isStepMove) {
+                  // Ikon panah putih bulat ala Google Street View
+                  hotSpotDiv.classList.add("group");
+                  hotSpotDiv.innerHTML = `
+                    <div class="w-10 h-10 rounded-full bg-white/85 hover:bg-white border-2 border-stone-900/20 shadow-lg flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
+                      <svg class="w-5 h-5 text-stone-900 -mt-0.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                      </svg>
+                    </div>
+                    <span class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2.5 py-1 rounded-md bg-black/80 text-white text-[10px] font-semibold whitespace-nowrap">
+                      ${hs.text[lang]}
+                    </span>
+                  `;
+                } else {
+                  // Ikon pindah ruangan/lantai dengan badge emas + label selalu terlihat
+                  hotSpotDiv.innerHTML = `
+                    <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/85 hover:bg-[#3E030B] border border-[#FFD08A]/70 text-white shadow-xl transition-all duration-200 hover:scale-105 whitespace-nowrap">
+                      <svg class="w-3.5 h-3.5 text-[#FFD08A]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+                      </svg>
+                      <span class="text-[11px] font-bold tracking-wide">${hs.text[lang]}</span>
+                    </div>
+                  `;
+                }
               };
             }
 
@@ -439,6 +507,13 @@ export default function Tour360DetailPage({
               spot.createTooltipFunc = (hotSpotDiv: HTMLElement) => {
                 hotSpotDiv.classList.add("custom-info-hotspot");
                 hotSpotDiv.style.cursor = "pointer";
+
+                // Ikon info bulat kustom agar tetap rapi saat CSS default Pannellum disembunyikan
+                const infoIcon = document.createElement("div");
+                infoIcon.className =
+                  "w-8 h-8 rounded-full bg-amber-600/90 hover:bg-amber-500 border-2 border-white shadow-lg flex items-center justify-center text-white font-serif font-bold text-sm transition-transform hover:scale-110";
+                infoIcon.textContent = "i";
+                hotSpotDiv.appendChild(infoIcon);
 
                 const hoverLabel = document.createElement("span");
                 hoverLabel.textContent = hs.text[lang];
@@ -658,7 +733,8 @@ export default function Tour360DetailPage({
   );
 
   const handleSwitchScene = (targetId: string) => {
-    transitionToScene(targetId);
+    const mode = isSameRoomGroup(activeScene.id, targetId) ? "step" : "room";
+    transitionToScene(targetId, undefined, undefined, mode);
   };
 
   const handlePrevScene = () => {
@@ -722,6 +798,19 @@ export default function Tour360DetailPage({
 
   return (
     <main className="min-h-screen bg-[#FAF8F5] dark:bg-[#12100E] pt-28 pb-24 px-4 sm:px-6 lg:px-8 transition-colors">
+      {/* CSS global untuk menyembunyikan ikon bulat bawaan Pannellum */}
+      <style jsx global>{`
+        .pnlm-hotspot-base.pnlm-scene,
+        .pnlm-hotspot-base.pnlm-info {
+          background: transparent !important;
+          background-image: none !important;
+          border: none !important;
+          box-shadow: none !important;
+          width: auto !important;
+          height: auto !important;
+        }
+      `}</style>
+
       <div className="max-w-[940px] mx-auto space-y-12">
         {/* 1. HEADER STATIS */}
         <section className="text-center max-w-3xl mx-auto space-y-3.5">
@@ -766,11 +855,15 @@ export default function Tour360DetailPage({
                 isFullscreen ? "h-screen w-screen rounded-none" : "h-[440px] sm:h-[540px]"
               }`}
             >
-              {/* MOUNT POINT PANNELLUM + EFEK TRANSISI HALUS */}
+              {/* MOUNT POINT PANNELLUM + EFEK TRANSISI BERBEDA */}
               <div
                 id="panorama-container"
-                className={`w-full h-full transition-all duration-500 ease-out ${
-                  isTransitioning ? "opacity-80 scale-[1.03]" : "opacity-100 scale-100"
+                className={`w-full h-full ease-out ${
+                  isTransitioning
+                    ? transitionMode === "step"
+                      ? "transition-all duration-300 opacity-90 scale-[1.06]"
+                      : "transition-all duration-700 opacity-60 scale-[1.01]"
+                    : "transition-all duration-500 opacity-100 scale-100"
                 }`}
               />
 
