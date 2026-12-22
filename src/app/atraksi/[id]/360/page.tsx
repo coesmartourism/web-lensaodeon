@@ -182,8 +182,8 @@ export default function Tour360DetailPage({
   // Fungsi transisi berbeda: 'step' (maju cepat ala GMaps) vs 'room' (fade halus pindah ruangan)
   const transitionToScene = (
     targetSceneId: string,
-    yaw?: number,
-    pitch?: number,
+    _yaw?: number,
+    _pitch?: number,
     mode: "step" | "room" = "room"
   ) => {
     if (!viewerRef.current || targetSceneId === currentSceneId) return;
@@ -193,26 +193,15 @@ export default function Tour360DetailPage({
     setActiveInfoSpot(null);
 
     if (mode === "step") {
-      // Efek MAJU ala Google Street View: zoom-in lebih dekat & cepat
-      try {
-        const currentHfov = viewerRef.current.getHfov?.() || 110;
-        if (typeof yaw === "number" && typeof pitch === "number") {
-          viewerRef.current.lookAt?.(pitch, yaw, Math.max(50, currentHfov - 38), 220);
-        } else {
-          viewerRef.current.setHfov?.(Math.max(55, currentHfov - 35), 220);
-        }
-      } catch {}
-
-      setTimeout(() => {
-        if (viewerRef.current?.loadScene) {
-          viewerRef.current.loadScene(targetSceneId, undefined, undefined, undefined, 250);
-          setCurrentSceneId(targetSceneId);
-          setZoomPercent(100);
-        }
-        setTimeout(() => setIsTransitioning(false), 260);
-      }, 200);
+      // Langsung crossfade cepat tanpa menunduk/nge-zoom ke lantai
+      if (viewerRef.current?.loadScene) {
+        viewerRef.current.loadScene(targetSceneId, undefined, undefined, undefined, 350);
+        setCurrentSceneId(targetSceneId);
+        setZoomPercent(100);
+      }
+      setTimeout(() => setIsTransitioning(false), 380);
     } else {
-      // Efek PINDAH RUANGAN: fade halus sinematik
+      // Efek PINDAH RUANGAN: fade halus lebih santai
       setTimeout(() => {
         if (viewerRef.current?.loadScene) {
           viewerRef.current.loadScene(targetSceneId, undefined, undefined, undefined, 900);
@@ -220,7 +209,7 @@ export default function Tour360DetailPage({
           setZoomPercent(100);
         }
         setTimeout(() => setIsTransitioning(false), 600);
-      }, 180);
+      }, 150);
     }
   };
 
@@ -861,9 +850,9 @@ export default function Tour360DetailPage({
                 className={`w-full h-full ease-out ${
                   isTransitioning
                     ? transitionMode === "step"
-                      ? "transition-all duration-300 opacity-90 scale-[1.06]"
-                      : "transition-all duration-700 opacity-60 scale-[1.01]"
-                    : "transition-all duration-500 opacity-100 scale-100"
+                      ? "transition-opacity duration-300 opacity-90"
+                      : "transition-opacity duration-700 opacity-60"
+                    : "transition-opacity duration-300 opacity-100"
                 }`}
               />
 
