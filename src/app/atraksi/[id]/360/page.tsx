@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  Map,
   Compass,
   ArrowRight,
   ChevronRight,
@@ -77,7 +76,7 @@ const uiText = {
     helpTitle: "Panduan Navigasi 360°",
     helpItems: [
       "Geser layar (drag) untuk memutar pandangan 360° ke segala arah.",
-      "Klik thumbnail ruangan di kiri bawah atau ikon panah di panorama untuk berpindah ruangan/lantai.",
+      "Klik thumbnail ruangan di kiri bawah atau ikon panah di panorama untuk berpindah ruangan/posisi.",
       "Gunakan tombol + / - atau scroll mouse untuk memperbesar dan memperkecil tampilan.",
     ],
     destCardTitle: "DESTINASI WISATA",
@@ -103,7 +102,7 @@ const uiText = {
     helpTitle: "360° Navigation Guide",
     helpItems: [
       "Drag the screen to rotate your 360° view in any direction.",
-      "Click room thumbnails at the bottom-left or hotspot arrows to switch rooms/floors.",
+      "Click room thumbnails at the bottom-left or hotspot arrows to switch rooms/positions.",
       "Use + / - controls or mouse wheel to zoom in and out.",
     ],
     destCardTitle: "TOURIST DESTINATIONS",
@@ -152,7 +151,6 @@ export default function Tour360DetailPage({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
-  // Menyimpan URL panorama yang sudah di-preload agar tidak diunduh berulang kali
   const preloadedUrlsRef = useRef<Set<string>>(new Set());
 
   const [currentSceneId, setCurrentSceneId] = useState<string>("");
@@ -160,12 +158,39 @@ export default function Tour360DetailPage({
   const [hideUi, setHideUi] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [zoomPercent, setZoomPercent] = useState(100);
+  const [isTransitioning, setIsTransitioning] = useState(false);
   const [activeInfoSpot, setActiveInfoSpot] = useState<{
     title: string;
     description: string;
   } | null>(null);
 
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
+
+  // Fungsi transisi halus ala Google Street View (zoom-in sedikit + fade)
+  const transitionToScene = (targetSceneId: string, yaw?: number, pitch?: number) => {
+    if (!viewerRef.current || targetSceneId === currentSceneId) return;
+
+    setIsTransitioning(true);
+    setActiveInfoSpot(null);
+
+    try {
+      const currentHfov = viewerRef.current.getHfov?.() || 110;
+      if (typeof yaw === "number" && typeof pitch === "number") {
+        viewerRef.current.lookAt?.(pitch, yaw, Math.max(65, currentHfov - 22), 260);
+      } else {
+        viewerRef.current.setHfov?.(Math.max(70, currentHfov - 18), 260);
+      }
+    } catch {}
+
+    setTimeout(() => {
+      if (viewerRef.current?.loadScene) {
+        viewerRef.current.loadScene(targetSceneId);
+        setCurrentSceneId(targetSceneId);
+        setZoomPercent(100);
+      }
+      setTimeout(() => setIsTransitioning(false), 450);
+    }, 240);
+  };
 
   // 1. Fetch data atraksi + scenes + hotspots dari Supabase
   useEffect(() => {
@@ -224,7 +249,6 @@ export default function Tour360DetailPage({
         return;
       }
 
-      // Ambil hotspots dari tabel 'hotspots' secara terpisah (aman jika tabel tidak ada)
       const sceneIds = scenesWithPanorama.map((sc: any) => sc.id).filter(Boolean);
       let hotspotsByScene: Record<string, any[]> = {};
 
@@ -332,12 +356,10 @@ export default function Tour360DetailPage({
     const currentScene = data.scenes.find((s) => s.id === currentSceneId);
     if (!currentScene) return;
 
-    // Tandai scene aktif sebagai sudah dimuat
     preloadedUrlsRef.current.add(currentScene.image);
 
     const urlsToPreload = new Set<string>();
 
-    // a. Preload semua scene tujuan yang terhubung via hotspot 'scene'
     currentScene.hotSpots.forEach((hs) => {
       if (hs.type === "scene" && hs.sceneId) {
         const target = data.scenes.find((s) => s.id === hs.sceneId);
@@ -345,14 +367,12 @@ export default function Tour360DetailPage({
       }
     });
 
-    // b. Preload scene berikutnya dalam urutan daftar (untuk tombol Next)
     const idx = data.scenes.findIndex((s) => s.id === currentSceneId);
     if (idx !== -1 && data.scenes.length > 1) {
       const nextScene = data.scenes[(idx + 1) % data.scenes.length];
       if (nextScene?.image) urlsToPreload.add(nextScene.image);
     }
 
-    // Eksekusi preload di background dengan jeda kecil agar tidak mengganggu render utama
     const timer = setTimeout(() => {
       urlsToPreload.forEach((url) => {
         if (!preloadedUrlsRef.current.has(url)) {
@@ -407,19 +427,25 @@ export default function Tour360DetailPage({
               sceneId: hs.sceneId,
             };
 
+            // Gunakan transisi zoom-in halus saat klik hotspot pindah titik / ruangan
+            if (hs.type === "scene" && hs.sceneId) {
+              spot.clickHandlerFunc = (e: MouseEvent) => {
+                e.stopPropagation();
+                transitionToScene(hs.sceneId!, hs.yaw, hs.pitch);
+              };
+            }
+
             if (hs.type === "info" && hs.description?.[lang]) {
               spot.createTooltipFunc = (hotSpotDiv: HTMLElement) => {
                 hotSpotDiv.classList.add("custom-info-hotspot");
                 hotSpotDiv.style.cursor = "pointer";
 
-                // Label hover singkat di atas ikon (seperti bawaan Pannellum)
                 const hoverLabel = document.createElement("span");
                 hoverLabel.textContent = hs.text[lang];
                 hoverLabel.className =
                   "hotspot-hover-label pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1.5 rounded-lg bg-black/85 text-white text-xs font-semibold whitespace-nowrap shadow-lg opacity-0 transition-opacity duration-200";
                 hotSpotDiv.appendChild(hoverLabel);
 
-                // Kartu detail di samping kanan ikon saat diklik
                 const card = document.createElement("div");
                 card.className =
                   "hotspot-detail-card hidden absolute left-full top-1/2 -translate-y-1/2 ml-3 w-64 sm:w-72 max-h-60 overflow-y-auto bg-black/90 text-white backdrop-blur-md border border-[#FFD08A]/50 rounded-2xl p-3.5 shadow-2xl z-40 text-left cursor-default";
@@ -428,8 +454,7 @@ export default function Tour360DetailPage({
                 card.style.wordBreak = "break-word";
 
                 const header = document.createElement("div");
-                header.className =
-                  "flex items-start justify-between gap-2 mb-1.5";
+                header.className = "flex items-start justify-between gap-2 mb-1.5";
 
                 const titleEl = document.createElement("h4");
                 titleEl.textContent = hs.text[lang];
@@ -453,7 +478,6 @@ export default function Tour360DetailPage({
                 card.appendChild(descEl);
                 hotSpotDiv.appendChild(card);
 
-                // Hover menampilkan judul singkat hanya jika kartu detail sedang tertutup
                 hotSpotDiv.addEventListener("mouseenter", () => {
                   if (card.classList.contains("hidden")) {
                     hoverLabel.classList.remove("opacity-0");
@@ -463,7 +487,6 @@ export default function Tour360DetailPage({
                   hoverLabel.classList.add("opacity-0");
                 });
 
-                // Cegah klik di dalam kartu menutup atau menggeser kamera
                 card.addEventListener("mousedown", (e) => e.stopPropagation());
                 card.addEventListener("click", (e) => e.stopPropagation());
 
@@ -472,12 +495,10 @@ export default function Tour360DetailPage({
                   card.classList.add("hidden");
                 });
 
-                // Klik ikon untuk buka/tutup kartu tepat di sampingnya
                 hotSpotDiv.addEventListener("click", (e) => {
                   e.stopPropagation();
                   const isHidden = card.classList.contains("hidden");
 
-                  // Tutup kartu info lain yang sedang terbuka
                   document
                     .querySelectorAll(".hotspot-detail-card")
                     .forEach((el) => el.classList.add("hidden"));
@@ -486,7 +507,6 @@ export default function Tour360DetailPage({
                     hoverLabel.classList.add("opacity-0");
                     card.classList.remove("hidden");
 
-                    // Jika mepet tepi kanan container, otomatis pindah ke sebelah kiri ikon
                     const container = document.getElementById("panorama-container");
                     if (container) {
                       const containerRect = container.getBoundingClientRect();
@@ -518,7 +538,7 @@ export default function Tour360DetailPage({
       viewerRef.current = window.pannellum.viewer("panorama-container", {
         default: {
           firstScene: initialSceneId,
-          sceneFadeDuration: 700,
+          sceneFadeDuration: 800,
           autoLoad: true,
           showControls: false,
         },
@@ -624,27 +644,35 @@ export default function Tour360DetailPage({
 
   const activeScene =
     data.scenes.find((s) => s.id === currentSceneId) || data.scenes[0];
-  const currentIndex = data.scenes.findIndex((s) => s.id === activeScene.id);
+
+  // Hanya tampilkan ruangan utama (tanpa tanda " - ") di thumbnail pojok kiri bawah
+  const mainScenes = data.scenes.filter(
+    (sc) => !sc.title[lang].includes(" - ")
+  );
+  const visibleScenes = mainScenes.length > 0 ? mainScenes : data.scenes;
+
+  // Grup ruangan aktif (contoh: "Lantai 1 - Kanan" tetap menyalakan card "Lantai 1")
+  const activeGroupName = activeScene.title[lang].split(" - ")[0].trim();
+  const currentMainIndex = visibleScenes.findIndex(
+    (s) => s.id === activeScene.id || s.title[lang].trim() === activeGroupName
+  );
 
   const handleSwitchScene = (targetId: string) => {
-    if (viewerRef.current?.loadScene) {
-      viewerRef.current.loadScene(targetId);
-      setCurrentSceneId(targetId);
-      setActiveInfoSpot(null);
-      setZoomPercent(100);
-    }
+    transitionToScene(targetId);
   };
 
   const handlePrevScene = () => {
-    if (data.scenes.length <= 1) return;
-    const prevIdx = (currentIndex - 1 + data.scenes.length) % data.scenes.length;
-    handleSwitchScene(data.scenes[prevIdx].id);
+    if (visibleScenes.length <= 1) return;
+    const baseIdx = currentMainIndex === -1 ? 0 : currentMainIndex;
+    const prevIdx = (baseIdx - 1 + visibleScenes.length) % visibleScenes.length;
+    handleSwitchScene(visibleScenes[prevIdx].id);
   };
 
   const handleNextScene = () => {
-    if (data.scenes.length <= 1) return;
-    const nextIdx = (currentIndex + 1) % data.scenes.length;
-    handleSwitchScene(data.scenes[nextIdx].id);
+    if (visibleScenes.length <= 1) return;
+    const baseIdx = currentMainIndex === -1 ? 0 : currentMainIndex;
+    const nextIdx = (baseIdx + 1) % visibleScenes.length;
+    handleSwitchScene(visibleScenes[nextIdx].id);
   };
 
   const handleZoomIn = () => {
@@ -695,7 +723,7 @@ export default function Tour360DetailPage({
   return (
     <main className="min-h-screen bg-[#FAF8F5] dark:bg-[#12100E] pt-28 pb-24 px-4 sm:px-6 lg:px-8 transition-colors">
       <div className="max-w-[940px] mx-auto space-y-12">
-        {/* 1. HEADER STATIS SESUAI FIGMA */}
+        {/* 1. HEADER STATIS */}
         <section className="text-center max-w-3xl mx-auto space-y-3.5">
           <FadeIn direction="down" delay={0.1}>
             <span className="inline-block text-[10px] sm:text-xs uppercase tracking-[0.18em] text-[#79571D] dark:text-[#FFD08A] bg-[#FFF8EB] dark:bg-[#231C14] border border-[#F3D7A4] dark:border-[#FFD08A]/30 font-bold px-4 py-1.5 rounded-full">
@@ -721,7 +749,6 @@ export default function Tour360DetailPage({
         {/* 2. TOMBOL LIHAT PETA + PANORAMA VIEWER 360° */}
         <FadeIn direction="up" delay={0.25}>
           <div className="space-y-3">
-            {/* BUTTON LIHAT PETA -> LINK GOOGLE MAPS */}
             <div className="flex items-center justify-start">
               <a
                 href={data.mapsUrl}
@@ -733,17 +760,20 @@ export default function Tour360DetailPage({
               </a>
             </div>
 
-            {/* BOX VIEWER 360° */}
             <div
               ref={containerRef}
               className={`relative w-full rounded-2xl overflow-hidden border border-stone-300/80 dark:border-white/15 shadow-2xl bg-[#1A1918] ${
                 isFullscreen ? "h-screen w-screen rounded-none" : "h-[440px] sm:h-[540px]"
               }`}
             >
-              {/* MOUNT POINT PANNELLUM */}
-              <div id="panorama-container" className="w-full h-full" />
+              {/* MOUNT POINT PANNELLUM + EFEK TRANSISI HALUS */}
+              <div
+                id="panorama-container"
+                className={`w-full h-full transition-all duration-500 ease-out ${
+                  isTransitioning ? "opacity-80 scale-[1.03]" : "opacity-100 scale-100"
+                }`}
+              />
 
-              {/* TOMBOL TAMPILKAN UI SAAT UI DISEMBUNYIKAN */}
               {hideUi && (
                 <button
                   type="button"
@@ -755,7 +785,6 @@ export default function Tour360DetailPage({
                 </button>
               )}
 
-              {/* SELURUH HUD OVERLAY (HILANG JIKA hideUi === true) */}
               {!hideUi && (
                 <>
                   {/* TOP-LEFT HUD: KOMPAS + LOKASI SEKARANG */}
@@ -771,7 +800,7 @@ export default function Tour360DetailPage({
                         {t.currentLocation}
                       </span>
                       <p className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-white">
-                        {activeScene.title[lang]}
+                        {activeGroupName}
                       </p>
                     </div>
                   </div>
@@ -852,12 +881,13 @@ export default function Tour360DetailPage({
                     </div>
                   )}
 
-                  {/* BOTTOM HUD: THUMBNAIL RUANGAN (KIRI) + CONTROL BAR (TENGAH) */}
+                  {/* BOTTOM HUD: THUMBNAIL RUANGAN UTAMA (KIRI) + CONTROL BAR */}
                   <div className="absolute bottom-4 left-4 right-4 sm:bottom-5 sm:left-6 sm:right-6 z-20 flex flex-col md:flex-row items-center md:items-end justify-between gap-3 pointer-events-none">
-                    {/* THUMBNAIL SCENE SELECTOR */}
                     <div className="flex items-center gap-2.5 overflow-x-auto max-w-full pb-0.5 pointer-events-auto scrollbar-none">
-                      {data.scenes.map((sc) => {
-                        const isActive = sc.id === activeScene.id;
+                      {visibleScenes.map((sc) => {
+                        const isActive =
+                          sc.id === activeScene.id ||
+                          sc.title[lang].trim() === activeGroupName;
                         return (
                           <button
                             key={sc.id}
@@ -885,9 +915,7 @@ export default function Tour360DetailPage({
                       })}
                     </div>
 
-                    {/* CONTROL BAR TENGAH (ZOOM, PREV/RESET/NEXT, SEMBUNYIKAN UI) */}
                     <div className="pointer-events-auto bg-black/80 backdrop-blur-md border border-white/15 text-white rounded-full px-3.5 py-2 shadow-2xl flex items-center gap-2.5 sm:gap-3 text-[11px] font-semibold shrink-0">
-                      {/* ZOOM OUT / PERCENT / ZOOM IN */}
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -912,12 +940,11 @@ export default function Tour360DetailPage({
 
                       <div className="h-3.5 w-[1px] bg-white/20" />
 
-                      {/* PREV SCENE / RESET CAMERA / NEXT SCENE */}
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={handlePrevScene}
-                          disabled={data.scenes.length <= 1}
+                          disabled={visibleScenes.length <= 1}
                           title="Ruangan Sebelumnya"
                           className="p-1 text-stone-300 hover:text-white disabled:opacity-35 transition-colors"
                         >
@@ -934,7 +961,7 @@ export default function Tour360DetailPage({
                         <button
                           type="button"
                           onClick={handleNextScene}
-                          disabled={data.scenes.length <= 1}
+                          disabled={visibleScenes.length <= 1}
                           title="Ruangan Berikutnya"
                           className="p-1 text-stone-300 hover:text-white disabled:opacity-35 transition-colors"
                         >
@@ -944,7 +971,6 @@ export default function Tour360DetailPage({
 
                       <div className="h-3.5 w-[1px] bg-white/20" />
 
-                      {/* SEMBUNYIKAN UI */}
                       <button
                         type="button"
                         onClick={() => setHideUi(true)}
@@ -968,7 +994,6 @@ export default function Tour360DetailPage({
               data.hasModel3d ? "md:grid-cols-2 max-w-[540px]" : "max-w-[270px]"
             } gap-6 mx-auto`}
           >
-            {/* CARD 1: DESTINASI WISATA */}
             <Link
               href="/atraksi"
               className="group block bg-white dark:bg-[#1C1917] rounded-2xl overflow-hidden border border-stone-200/90 dark:border-white/15 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between"
@@ -1008,7 +1033,6 @@ export default function Tour360DetailPage({
               </div>
             </Link>
 
-            {/* CARD 2: LIHAT MODEL 3D */}
             {data.hasModel3d && (
               <Link
                 href={`/atraksi/${data.slug}/3d`}
@@ -1052,7 +1076,7 @@ export default function Tour360DetailPage({
           </div>
         </FadeIn>
 
-        {/* 4. KARTU PENJELASAN 2 KOLOM DI BAWAH (EDITABLE PER ATRAKSI DARI SUPABASE) */}
+        {/* 4. KARTU PENJELASAN 2 KOLOM DI BAWAH */}
         <FadeIn direction="up" delay={0.35}>
           <section className="bg-white dark:bg-[#1C1917] rounded-3xl p-6 sm:p-12 border border-stone-200/80 dark:border-white/15 shadow-sm space-y-8">
             <div className="text-center space-y-2.5 max-w-2xl mx-auto">
