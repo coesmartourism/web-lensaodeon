@@ -177,15 +177,12 @@ export default function Tour360DetailPage({
   };
 
   // Helper untuk mengecek apakah target masih di grup ruangan yang sama
-  const isSameRoomGroup = (sourceId: string, targetId: string) => {
+  const isSameRoomGroup = (_sourceId: string, targetId: string) => {
     if (!data) return false;
-    const source = data.scenes.find((s) => s.id === sourceId);
     const target = data.scenes.find((s) => s.id === targetId);
-    if (!source || !target) return false;
+    if (!target) return false;
 
-    const sourceGroup = source.title[lang].split(" - ")[0].trim().toLowerCase();
-    const targetGroup = target.title[lang].split(" - ")[0].trim().toLowerCase();
-    return sourceGroup === targetGroup;
+    return target.title[lang].includes("-");
   };
 
   // Fungsi transisi berbeda: 'step' (crossfade cepat tanpa menunduk ke lantai) vs 'room' (fade halus pindah ruangan)
